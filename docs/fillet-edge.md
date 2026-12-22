@@ -1,6 +1,6 @@
 # Native circular edge fillets
 
-The optional SMLib adapter now fillets original Rust edge identities on a
+The SMLib adapter fillets original Rust edge identities on a
 freshly imported temporary solid. Native import retains the exact original
 edge-to-pointer map; mutable operations discard that map before changing
 topology. Geometry and document ownership remain in Rust.
@@ -14,10 +14,14 @@ the whole connector image must continuously certify at the shared spatial vertex
 
 The oversized all-edge box fixture exposed a second issue: native success and
 manifold topology alone accepted a geometrically interfering result that Rhino
-rejects. A shared native boundary check now examines every distinct face pair
-before and after filleting, including adjacent pairs. Kernel coincidence
-intervals must cover each returned intersection curve entirely on shared trimmed
-edges; point contacts must belong to shared edges or vertices. Partial surface
+rejects. A spatial index selects candidate face pairs before and after
+filleting. For adjacent faces the kernel computes intersections at a precision
+of `min(1e-10, 0.01 * tolerance)` to resolve shallow contacts along a fillet.
+Acceptance still uses the model and inherited topology tolerances. Kernel
+coincidence intervals must cover each intersection curve on shared trimmed
+edges. A short positive-weight spline also qualifies if its entire control hull
+lies in one tolerance ball centered on a shared edge. Point contacts must
+belong to shared edges or vertices. Partial surface
 coincidence heuristics are bypassed unless equal NURBS definitions or coplanar
 support authorize them. Supplementary kernel surface intersections, clipped with
 the kernel's face classifiers, detect the qualified interior branches missed by

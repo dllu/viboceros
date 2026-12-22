@@ -6,7 +6,7 @@ rolling-ball radius using usd-brep.
 ```text
 FilletEdge Radius=1
 FilletEdge 1 object-id 0,3,5
-FilletEdge Radius=1 All=Yes
+FilletEdge Radius=1 All=Yes Corner=Ball
 ```
 
 The first form starts viewport edge picking. Select edges, enter `Radius=value`
@@ -14,7 +14,9 @@ to change the constant radius, then press Enter to apply or Esc to cancel.
 Component preselection is retained for confirmation. The indexed form accepts
 multiple object/edge-list pairs; repeated edge indices are applied once.
 `All=Yes` uses edges shared by distinct faces of selected B-reps and excludes
-same-face seams. Hidden or locked objects, stale geometry, changed tolerance,
+same-face seams. `Corner=Automatic` is the default. Use `Corner=Ball` to
+require spherical corners where the selected edges meet.
+Hidden or locked objects, stale geometry, changed tolerance,
 invalid indices and unsupported inputs fail before document replacement.
 
 The operation stages every result, preserves object identity, attributes and

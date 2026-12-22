@@ -6,6 +6,7 @@
 #include <SmBrep.h>
 #include <SmBSplineSurface.h>
 #include <SmCurve.h>
+#include <SmBSplineCurve.h>
 #include <SmCurveClass.h>
 #include <SmEdge.h>
 #include <SmFace.h>
@@ -16,7 +17,7 @@
 #include <cmath>
 #include <stdexcept>
 #include <string>
-#include <string>
+#include <limits>
 #include <vector>
 #include <memory>
 
@@ -71,6 +72,50 @@ bool same_support(SmSurface &first,SmSurface &second,double tolerance) {
     return std::isfinite(offset)&&offset+da+db<=tolerance;
 }
 
+// Coincidence may produce no parameter interval for a short tangent
+// intersection. A positive-weight spline lies in its control hull. Test that
+// entire hull against one tolerance ball centered on the trimmed common edge.
+bool inside_edge_ball(SmCurve &curve, const std::vector<SmEdge *> &shared, double tolerance) {
+    if (shared.empty() || !curve.IsKindOf(SmBSplineCurve_TYPE))
+        return false;
+    auto &spline = static_cast<SmBSplineCurve &>(curve);
+    const ULONG count = spline.GetNumberControlPoints();
+    if (!count || count > 1024)
+        return false;
+    const auto span = curve.GetNaturalInterval();
+    SmPoint3d mid;
+    check(curve.EvaluatePoint((span.GetMin() + span.GetMax()) * 0.5, mid),
+          "locate boundary contact");
+    for (auto *edge : shared) {
+        SmPoint3d q;
+        double t = 0., distance = 0.;
+        check(SmApiEdgeClosestPoint(edge, mid, q, t, distance), "locate contact on shared edge");
+        const auto interval = edge->GetInterval();
+        const double allowed = std::max<double>(tolerance, edge->GetTolerance());
+        if (!(t >= interval.GetMin() && t <= interval.GetMax() && distance <= allowed))
+            continue;
+        check(edge->GetCurve()->EvaluatePoint(t, q), "evaluate shared edge contact");
+        bool inside = true;
+        for (ULONG i = 0; i < count; ++i) {
+            SmPoint3d p;
+            double weight;
+            check(spline.GetControlPoint(SM_CP_EUCLIDIAN_RATIONAL, i, p, weight),
+                  "read intersection controls");
+            const double scale = std::max({1., std::abs(q.x), std::abs(q.y), std::abs(q.z),
+                                          std::abs(p.x), std::abs(p.y), std::abs(p.z)});
+            const double roundoff = 32 * std::numeric_limits<double>::epsilon() * scale;
+            if (!(weight > 0. && std::isfinite(weight) &&
+                  std::hypot(p.x-q.x, p.y-q.y, p.z-q.z) + roundoff <= allowed)) {
+                inside = false;
+                break;
+            }
+        }
+        if (inside)
+            return true;
+    }
+    return false;
+}
+
 bool covered(SmCurve &curve, const std::vector<SmEdge *> &shared, double tolerance,
              size_t &comparisons, size_t &intervals) {
     const auto domain=curve.GetNaturalInterval();
@@ -115,14 +160,14 @@ bool covered(SmCurve &curve, const std::vector<SmEdge *> &shared, double toleran
     return false;
 }
 
-void interior_intersections(SmBrep &solid,SmFace &first,SmFace &second,double tolerance,
+void interior_intersections(SmBrep &solid,SmFace &first,SmFace &second,double tolerance, double accuracy,
                             CurveList &output,SmTArray<SmPoint3d> &points,int quadrant) {
     auto domain=first.GetUVDomain();
     const auto lo=domain.GetMin(),hi=domain.GetMax();
     check(domain.SetMinMax(SmPoint2d(lo.x+(hi.x-lo.x)*((quadrant&1)?0.25:0.),lo.y+(hi.y-lo.y)*((quadrant&2)?0.25:0.)),
                           SmPoint2d(lo.x+(hi.x-lo.x)*((quadrant&1)?1.:0.75),lo.y+(hi.y-lo.y)*((quadrant&2)?1.:0.75))),
           "create interior boundary search domain");
-    SmBoolean use_edges[2]={TRUE,TRUE};double angle=0.01;SmApproxTol3d approximation=tolerance*0.01;
+    SmBoolean use_edges[2]={TRUE,TRUE};double angle=0.01;SmApproxTol3d approximation=accuracy;
     CurveList curves,uv_first,uv_second;
     SmTArray<SmTsectCurveType> types;
     check(first.GetSurface()->GlobalSurfaceIntersect(*solid.GetContext(),domain,
@@ -197,19 +242,26 @@ void vb_validate_boundary_intersections(SmBrep &solid, double tolerance, bool al
         CurveList curves;
         SmTArray<SmPoint3d> points;
         SmBoolean coincident=same_support(*first.face->GetSurface(),*second.face->GetSurface(),tolerance);
-        check(first.face->FaceIntersect(*solid.GetContext(),second.face,tolerance*0.01,20.0,
+        // Tangent faces can turn a small normal error into a much larger
+        // displacement along the support. Resolve adjacent intersections
+        // at fillet construction precision. Leave clipping and acceptance
+        // at the document and inherited topology tolerances.
+        const double accuracy = shared_edges.empty() ? tolerance*0.01
+                                                     : std::min(1.e-10, tolerance*0.01);
+        check(first.face->FaceIntersect(*solid.GetContext(),second.face,accuracy,20.0,
               curves.values,nullptr,nullptr,&points,nullptr,nullptr,nullptr,nullptr,nullptr,&coincident),
               "check boundary face intersections");
         if(!shared_edges.empty()&&!coincident) {
             for(int quadrant=0;quadrant<4;++quadrant) {
-                interior_intersections(solid,*first.face,*second.face,tolerance,curves,points,quadrant);
-                interior_intersections(solid,*second.face,*first.face,tolerance,curves,points,quadrant);
+                interior_intersections(solid,*first.face,*second.face,tolerance,accuracy,curves,points,quadrant);
+                interior_intersections(solid,*second.face,*first.face,tolerance,accuracy,curves,points,quadrant);
             }
         }
         require(curves.values.GetSize()<=65536 && points.GetSize()<=262144,
                 "Boundary intersection output limit");
         for (ULONG c=0;c<curves.values.GetSize();++c) {
-            if (!covered(*curves.values[c],shared_edges,tolerance,comparisons,intervals))
+            if (!covered(*curves.values[c],shared_edges,tolerance,comparisons,intervals) &&
+                !inside_edge_ball(*curves.values[c], shared_edges, tolerance))
                 throw std::runtime_error("Boundary face intersection leaves shared topological edges (native faces "
                     + std::to_string(a) + ", " + std::to_string(b) + ")");
         }
@@ -234,7 +286,9 @@ void vb_validate_boundary_intersections(SmBrep &solid, double tolerance, bool al
                 require(std::isfinite(edge_tolerance)&&edge_tolerance>=0,"Invalid shared-edge tolerance");
                 shared=distance<=std::max(point_tolerance,edge_tolerance);
             }
-            require(shared,"Boundary has non-topological face contacts");
+            if (!shared)
+                throw std::runtime_error("Boundary has non-topological face contacts (native faces "
+                    + std::to_string(a) + ", " + std::to_string(b) + ")");
         }
     }
 }
