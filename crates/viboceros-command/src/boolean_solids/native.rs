@@ -4,9 +4,14 @@ use std::rc::Rc;
 use viboceros_smlib::{BooleanOperation, Solid};
 mod compound_intersection;
 pub(crate) type Output = (ObjectId, Geometry, BTreeMap<String, String>);
-pub(crate) struct UnionOutput {
-    pub copies: Vec<Output>,
-    pub consumed: Vec<ObjectId>,
+mod union;
+pub(crate) use union::{UnionOutput, union};
+
+fn root(parents: &[usize], mut i: usize) -> usize {
+    while parents[i] != i {
+        i = parents[i];
+    }
+    i
 }
 
 fn unsupported(context: &str) -> CommandError {
@@ -23,26 +28,47 @@ pub(crate) fn imports(
     breps: &[&Brep],
     tolerance: Tolerance,
 ) -> Result<Vec<Rc<Solid>>, CommandError> {
+    Ok(validated_inputs(breps, tolerance)?.solids)
+}
+
+struct Inputs {
+    solids: Vec<Rc<Solid>>,
+    bounds: Vec<viboceros_geometry::BoundingBox3>,
+}
+
+impl Inputs {
+    fn disjoint(&self, a: usize, b: usize) -> bool {
+        let (a, b) = (self.bounds[a], self.bounds[b]);
+        (0..3).any(|i| {
+            a.max().to_array()[i] < b.min().to_array()[i]
+                || b.max().to_array()[i] < a.min().to_array()[i]
+        })
+    }
+}
+
+fn validated_inputs(breps: &[&Brep], tolerance: Tolerance) -> Result<Inputs, CommandError> {
     if breps.len() > MAX_OPERANDS {
         return Err(GeometryError::BrepBooleanWorkLimit.into());
     }
-    breps
-        .iter()
-        .enumerate()
-        .map(|(index, b)| {
-            let solid = Solid::from_brep(b, tolerance)?;
+    let mut solids = Vec::with_capacity(breps.len());
+    let mut bounds = Vec::with_capacity(breps.len());
+    for (index, brep) in breps.iter().enumerate() {
+        let solid = Solid::from_brep(brep, tolerance)?;
+        bounds.push(
             solid
-                .validate_boundary_intersections(tolerance)
+                .validated_bounds(tolerance)
                 .map_err(|error| match error {
                     viboceros_smlib::Error::Kernel(message) => {
                         viboceros_smlib::Error::Kernel(format!("{message} (operand {})", index + 1))
                     }
                     other => other,
-                })?;
-            Ok(Rc::new(solid))
-        })
-        .collect()
+                })?,
+        );
+        solids.push(Rc::new(solid));
+    }
+    Ok(Inputs { solids, bounds })
 }
+
 pub(crate) fn parts(solid: &Solid, tolerance: Tolerance) -> Result<Vec<Brep>, CommandError> {
     Ok(solid
         .material_parts()?
@@ -117,128 +143,6 @@ pub(super) fn participating_output(
     }
     Ok(outputs)
 }
-fn root(parents: &[usize], mut i: usize) -> usize {
-    while parents[i] != i {
-        i = parents[i];
-    }
-    i
-}
-
-pub(crate) fn union(
-    breps: &[&Brep],
-    objects: &[&viboceros_document::Object],
-    merge: bool,
-    tolerance: Tolerance,
-) -> Result<UnionOutput, CommandError> {
-    let native = imports(breps, tolerance)?;
-    let mut parents = (0..breps.len()).collect::<Vec<_>>();
-    let mut contacts = Vec::new();
-    let mut equal = vec![vec![false; breps.len()]; breps.len()];
-    for a in 0..breps.len() {
-        for b in a + 1..breps.len() {
-            // Delegate set coverage to the kernel. Small positive material
-            // must not disappear merely because it has small integrated volume.
-            let covered_a = native[a]
-                .boolean(&native[b], BooleanOperation::Difference)?
-                .is_empty()?;
-            let covered_b = native[b]
-                .boolean(&native[a], BooleanOperation::Difference)?
-                .is_empty()?;
-            if covered_a && covered_b {
-                equal[a][b] = true;
-                equal[b][a] = true;
-                let x = root(&parents, a);
-                let y = root(&parents, b);
-                parents[y] = x;
-                continue;
-            }
-            let contact = native[a].boundary_contact(&native[b], tolerance)?;
-            if contact || covered_a || covered_b {
-                let x = root(&parents, a);
-                let y = root(&parents, b);
-                parents[y] = x;
-                if contact {
-                    contacts.push([a, b]);
-                }
-            }
-        }
-    }
-    let mut groups = BTreeMap::<usize, Vec<usize>>::new();
-    for i in 0..breps.len() {
-        groups.entry(root(&parents, i)).or_default().push(i);
-    }
-    let mut copies = Vec::new();
-    let mut consumed = Vec::new();
-    for group in groups.values().filter(|g| {
-        contacts
-            .iter()
-            .any(|pair| g.contains(&pair[0]) && g.contains(&pair[1]))
-    }) {
-        let mut result = native[group[0]].boolean_with_postprocess(
-            &native[group[1]],
-            BooleanOperation::Union,
-            merge,
-        )?;
-        for &i in &group[2..] {
-            result = result.boolean_with_postprocess(&native[i], BooleanOperation::Union, merge)?;
-        }
-        let mut contributors = Vec::new();
-        for (position, &i) in group.iter().enumerate() {
-            // A contained input can still own a coincident exterior face.
-            // Native boundary queries decide participation; material volume
-            // cannot identify those contributors. Earlier equal inputs win.
-            if group[..position].iter().any(|&j| equal[i][j]) {
-                continue;
-            }
-            if native[i].boundary_contact(&result, tolerance)? {
-                contributors.push(i);
-            }
-        }
-        if contributors.is_empty() {
-            return Err(unsupported("Union boundary contributors are ambiguous"));
-        }
-        let owner = contributors[0];
-        let geometry_owner = *contributors.last().unwrap();
-        let mut active = Vec::new();
-        for &i in group {
-            for Boundary { solid: shell, .. } in shells(breps[i], &native[i], tolerance)? {
-                for &j in group {
-                    if i != j && shell.boundary_contact(&native[j], tolerance)? {
-                        active.push(shell);
-                        break;
-                    }
-                }
-            }
-        }
-        // Rhino returns participating connected boundaries as separate outward
-        // objects, including opened cavity boundaries. Material-body extraction
-        // alone would keep those cavities attached to the surrounding object.
-        let mut outputs = participating_output(&result, &active, tolerance)?;
-        let text = if outputs.len() == 1 {
-            objects[geometry_owner].geometry_user_text().clone()
-        } else {
-            BTreeMap::new()
-        };
-        for mut b in outputs.drain(..) {
-            if merge {
-                b = b
-                    .try_merge_coplanar_polygon_faces_in_groups(
-                        &vec![0; b.faces().len()],
-                        tolerance,
-                    )?
-                    .unwrap_or(b);
-            }
-            copies.push((objects[owner].id(), Geometry::Brep(b), text.clone()));
-        }
-        consumed.extend(group.iter().map(|&i| objects[i].id()));
-    }
-    if copies.is_empty() {
-        return Err(CommandError::NothingUnioned);
-    }
-    consumed.sort_unstable();
-    consumed.dedup();
-    Ok(UnionOutput { copies, consumed })
-}
 
 pub(crate) fn intersection(
     breps: &[&Brep],
@@ -247,27 +151,31 @@ pub(crate) fn intersection(
     common: bool,
     tolerance: Tolerance,
 ) -> Result<Vec<Output>, CommandError> {
-    let native = imports(breps, tolerance)?;
+    let inputs = validated_inputs(breps, tolerance)?;
+    let native = &inputs.solids;
     if common {
         if breps
             .iter()
             .any(|b| b.edge_connected_face_components().len() > 1)
         {
-            return compound_common(breps, &native, objects, tolerance);
+            return compound_common(breps, native, objects, tolerance);
         }
-        return common_intersection(&native, objects, tolerance);
+        return common_intersection(native, objects, tolerance);
     }
     if breps
         .iter()
         .any(|b| b.edge_connected_face_components().len() > 1)
     {
-        return compound_intersection::sets(breps, &native, objects, first, tolerance);
+        return compound_intersection::sets(breps, native, objects, first, tolerance);
     }
     // Intersect each original pair, then union intersecting pair regions per material body.
     let mut regions = Vec::<(Solid, [usize; 2])>::new();
     let mut crossed = false;
     for a in 0..first {
         for b in first..native.len() {
+            if inputs.disjoint(a, b) {
+                continue;
+            }
             let region = native[a].boolean(&native[b], BooleanOperation::Intersection)?;
             if !(covered_by(&native[a], &native[b])? && covered_by(&native[b], &native[a])?) {
                 crossed |= native[a].boundary_contact(&native[b], tolerance)?;

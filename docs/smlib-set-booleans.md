@@ -9,9 +9,11 @@ changing document geometry.
 
 ## Union staging
 
-Each native input is an independent copy. Kernel Difference emptiness establishes
-equal or enclosed regions, and face-level intersections identify non-point boundary
-contact. The contact query preserves inputs and propagates solver failures.
+Each native input is an independent copy. Validation returns the union of the
+tolerance-expanded SMLib face boxes. Union and ordinary two-set intersection
+skip disjoint operand boxes. For overlapping boxes, kernel Difference emptiness
+establishes equal or enclosed regions, and face intersections identify non-point
+boundary contact. A touching single shell reuses that contact result.
 Related inputs form connected groups; a group must contain an actual boundary
 interaction to produce a replacement. Equal, disjoint and strictly nested-only
 groups remain unchanged. Interior inputs join a changing group and are consumed,

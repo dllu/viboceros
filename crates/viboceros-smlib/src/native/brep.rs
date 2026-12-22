@@ -330,6 +330,7 @@ unsafe extern "C" {
     fn vb_solid_validate_boundary(
         solid: *const NativeSolid,
         tolerance: f64,
+        bounds_out: *mut f64,
         error: *mut c_char,
         capacity: usize,
     ) -> c_int;
@@ -786,8 +787,37 @@ impl Solid {
     /// entirely on shared trimmed edges. Contacts must be topological. This is
     /// not an individual-surface injectivity certificate.
     pub fn validate_boundary_intersections(&self, tolerance: Tolerance) -> Result<(), Error> {
+        self.validate_boundary(tolerance, None)
+    }
+
+    /// Return the union of the tolerance-expanded native face boxes built
+    /// during validation. Disjoint boxes rule out both contact and enclosure.
+    pub fn validated_bounds(
+        &self,
+        tolerance: Tolerance,
+    ) -> Result<viboceros_geometry::BoundingBox3, Error> {
+        let mut bounds = [f64::NAN; 6];
+        self.validate_boundary(tolerance, Some(&mut bounds))?;
+        let [x, y, z, a, b, c] = bounds;
+        Ok(viboceros_geometry::BoundingBox3::from_points([
+            Point3::try_new(x, y, z)?,
+            Point3::try_new(a, b, c)?,
+        ])?)
+    }
+
+    fn validate_boundary(
+        &self,
+        tolerance: Tolerance,
+        bounds: Option<&mut [f64; 6]>,
+    ) -> Result<(), Error> {
         call(|error, capacity| unsafe {
-            vb_solid_validate_boundary(self.handle.as_ptr(), tolerance.absolute(), error, capacity)
+            vb_solid_validate_boundary(
+                self.handle.as_ptr(),
+                tolerance.absolute(),
+                bounds.map_or(std::ptr::null_mut(), |b| b.as_mut_ptr()),
+                error,
+                capacity,
+            )
         })
     }
 

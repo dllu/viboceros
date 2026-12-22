@@ -51,7 +51,8 @@ class FaceIndex {
     }
 
 public:
-    FaceIndex(const SmTArray<SmFace *> &faces, double tolerance) : tolerance(tolerance) {
+    FaceIndex(const SmTArray<SmFace *> &faces, double tolerance, double *bounds_out = nullptr)
+        : tolerance(tolerance) {
         if (!faces.GetSize())
             return;
         boxes.reserve(faces.GetSize());
@@ -61,6 +62,12 @@ public:
             boxes.push_back(bounds(faces[i]));
             extent.Union(boxes.back(), extent);
             indices.emplace(faces[i], i);
+        }
+        if (bounds_out) {
+            for (ULONG axis = 0; axis < 3; ++axis) {
+                bounds_out[axis] = extent.GetMin(axis);
+                bounds_out[axis + 3] = extent.GetMax(axis);
+            }
         }
         tree.reset(new (*faces[0]->GetContext()) SmTree(extent));
         for (ULONG i = 0; i < faces.GetSize(); ++i)

@@ -171,7 +171,11 @@ fn sparse_pattern_validates_and_finds_contacts_beyond_the_old_pair_limit() {
     // 384 faces, 73,536 self pairs and 147,456 cross pairs. No individual
     // component has more than six neighbors in its local bounding volume.
     let body = pattern(0.);
-    body.validate_boundary_intersections(t).unwrap();
+    let bounds = body.validated_bounds(t).unwrap();
+    assert!(bounds.min().to_array().iter().all(|v| *v <= -t.absolute()));
+    assert!(bounds.max().x() >= 190. + t.absolute());
+    assert!(bounds.max().y() >= 1. + t.absolute());
+    assert!(bounds.max().z() >= 1. + t.absolute());
     let remote = pattern(2.);
     assert!(!body.boundary_contact(&remote, t).unwrap());
     let last = Solid::box_solid(Point3::try_new(189.5, 0.5, 0.5).unwrap(), [1.; 3]).unwrap();

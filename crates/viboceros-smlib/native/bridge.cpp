@@ -1015,11 +1015,11 @@ extern "C" int vb_imported_solid_blend_edges(VbSolid *solid, const size_t *indic
     });
 }
 
-extern "C" int vb_solid_validate_boundary(const VbSolid *solid, double tolerance,
+extern "C" int vb_solid_validate_boundary(const VbSolid *solid, double tolerance, double *bounds_out,
                                            char *error, size_t capacity) {
     return guarded(error,capacity,[&] {
         require(solid,"Invalid boundary validation handle");
-        vb_validate_boundary_intersections(*solid->value,tolerance);
+        vb_validate_boundary_intersections(*solid->value,tolerance,false,0.,bounds_out);
     });
 }
 

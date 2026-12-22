@@ -159,7 +159,7 @@ void interior_intersections(SmBrep &solid,SmFace &first,SmFace &second,double to
 }
 
 void vb_validate_boundary_intersections(SmBrep &solid, double tolerance, bool allow_sheets,
-                                        double shared_point_roundoff) {
+                                        double shared_point_roundoff, double *bounds_out) {
     require(std::isfinite(tolerance)&&tolerance>0,"Invalid boundary intersection tolerance");
     require(std::isfinite(shared_point_roundoff)&&shared_point_roundoff>=0,
             "Invalid boundary contact roundoff");
@@ -174,7 +174,8 @@ void vb_validate_boundary_intersections(SmBrep &solid, double tolerance, bool al
     }
     SmTArray<SmFace *> faces;
     solid.GetFaces(faces);
-    const vb::FaceIndex index(faces, point_tolerance);
+    require(!bounds_out || faces.GetSize(), "Cannot bound an empty solid");
+    const vb::FaceIndex index(faces, point_tolerance, bounds_out);
     std::vector<FaceBoundary> boundaries(faces.GetSize());
     for (ULONG i=0;i<faces.GetSize();++i) {
         boundaries[i].face=faces[i];
