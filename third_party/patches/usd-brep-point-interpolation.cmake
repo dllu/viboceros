@@ -1,14 +1,7 @@
-find_program(PATCH_EXECUTABLE patch REQUIRED)
 set(fit_source "${USD_BREP_ROOT}/source/SMLib/src/NL_CrvFit.cpp")
-set(fit_patch "${CMAKE_CURRENT_SOURCE_DIR}/../../../third_party/patches/usd-brep-point-interpolation.patch")
+set(fit_patch "${CMAKE_CURRENT_LIST_DIR}/usd-brep-point-interpolation.patch")
 set(fit_output "${CMAKE_CURRENT_BINARY_DIR}/usd-brep-patched/NL_CrvFit.cpp")
-file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/usd-brep-patched")
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${fit_source}" "${fit_patch}")
-execute_process(COMMAND "${PATCH_EXECUTABLE}" --batch --fuzz=0 -o "${fit_output}" "${fit_source}" "${fit_patch}"
-                RESULT_VARIABLE fit_patch_status)
-if(NOT fit_patch_status EQUAL 0)
-    message(FATAL_ERROR "usd-brep point interpolation repair failed; review the pinned source")
-endif()
+usd_brep_patch_file("${fit_source}" "${fit_patch}" "${fit_output}")
 list(REMOVE_ITEM KERNEL_SOURCES "${fit_source}")
 list(APPEND KERNEL_SOURCES "${fit_output}")
 

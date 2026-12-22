@@ -25,6 +25,7 @@ list(FILTER API_SOURCES EXCLUDE REGEX "/StdAfx\\.cpp$")
 
 option(VIBOCEROS_CURVE_INTERSECTION_DISTANCE_PATCH "Require physical convergence for curve intersections" OFF)
 if(VIBOCEROS_CURVE_INTERSECTION_DISTANCE_PATCH)
+  include("${CMAKE_CURRENT_LIST_DIR}/../../third_party/patches/usd-brep-apply.cmake")
   include("${CMAKE_CURRENT_LIST_DIR}/../../third_party/patches/usd-brep-curve-intersection-distance.cmake")
 else()
   file(REMOVE "${CMAKE_CURRENT_BINARY_DIR}/usd-brep-patched/SmLocalSolveNd.h")
