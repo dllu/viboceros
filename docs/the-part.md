@@ -17,9 +17,12 @@ python3 -m examples.ribbed_housing integrated.3dm --gussets
 Omit `--full` on the cage or flange to make a single 45° or 60° sector.
 The shoulder and housing always go all the way around. Each run checks the
 result, saves it, reopens it in a fresh process and checks edge pairing again.
-Use a `.step` output name to test editable STEP instead. Both formats retained
-all 879 housing faces and 2,656 paired edges. Dimensions are in mm and absolute
-tolerance is 0.00002 mm.
+Use a `.step` output name to test editable STEP. The basic and gusseted
+housings both retained the face and edge counts below in 3DM and STEP.
+Viboceros writes these STEP models as shells and recovers one closed B-rep
+on import. Other readers may require sewing. Dimensions are in mm. The
+document tolerance is 0.00002 mm and STEP records any larger inherited
+edge or vertex tolerance in its uncertainty field.
 
 | Feature | Faces | Paired edges | Construction |
 | --- | ---: | ---: | --- |

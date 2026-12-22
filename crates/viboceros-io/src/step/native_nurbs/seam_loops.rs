@@ -123,6 +123,70 @@ pub(super) fn select(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn split_cylinder_resolves_the_seam_across_two_mated_faces() {
+        use crate::{read_step_native_instances, write_step_nurbs_breps};
+        use viboceros_geometry::{Frame3, Vector3, join_breps};
+
+        let tolerance = Tolerance::DEFAULT;
+        let frame = Frame3::try_from_normal(
+            Point3::try_new(0., 0., 0.).unwrap(),
+            Vector3::try_new(0., 0., 1.).unwrap(),
+            tolerance,
+        )
+        .unwrap();
+        let cylinder = NurbsSurface::try_cylinder(frame, 2., 0., 3.).unwrap();
+        let [west, east] = Brep::try_split_rectangular_surface_face_u(
+            cylinder.clone(),
+            cylinder.domain_u(),
+            cylinder.domain_v(),
+            std::f64::consts::PI,
+            false,
+            tolerance,
+        )
+        .unwrap();
+        // Both halves retain the full chart. The order of the two p-curves
+        // on the common generator depends on which face was exported first.
+        // A Boolean can also return copies that differ at roundoff. Those
+        // p-curves each have a unique exact support in the STEP file.
+        let mut near = east.clone();
+        near.try_edit_face_chart(
+            0,
+            NurbsSurface::try_cylinder(frame, 2. + 1e-13, 0., 3.).unwrap(),
+            vec![],
+            tolerance,
+        )
+        .unwrap();
+        for halves in [
+            [&west, &east],
+            [&east, &west],
+            [&west, &near],
+            [&near, &west],
+        ] {
+            let joined = join_breps(&halves, 1e-9, tolerance).unwrap();
+            assert_eq!(joined.len(), 1);
+            assert_eq!(joined[0].joined_edge_count, 2);
+            let mut bytes = Vec::new();
+            write_step_nurbs_breps(&mut bytes, [&joined[0].brep]).unwrap();
+            let result = read_step_native_instances(bytes.as_slice(), tolerance).unwrap();
+            assert_eq!(result.instances.len(), 1);
+            let body = &result.instances[0].brep;
+            assert_eq!((body.faces().len(), body.edges().len()), (2, 6));
+            for face in body.faces() {
+                let trims = face.loops()[0].trims();
+                assert_eq!(
+                    trims
+                        .iter()
+                        .filter(|t| t.trim_type() == BrepTrimType::Mated)
+                        .count(),
+                    2
+                );
+                assert!(trims.iter().all(|t| t.trim_type() != BrepTrimType::Seam));
+            }
+        }
+    }
+
     fn line(a: [f64; 2], b: [f64; 2]) -> NurbsCurve2 {
         NurbsCurve2::try_new_rational(
             1,

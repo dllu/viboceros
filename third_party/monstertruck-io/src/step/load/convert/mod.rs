@@ -389,22 +389,25 @@ impl Table {
         surface: &Surface,
         orientation: bool,
     ) -> Option<step_geometry::StepParameterCurve> {
-        let curves = curve
-            .associated_geometry()
-            .iter()
-            .filter_map(|geometry| match geometry {
-                StepSurfaceCurveAssociatedGeometry::ParameterCurve(trim_curve)
-                    if trim_curve.surface().as_ref() == surface
-                        || StepSurfaceCurve3D::same_surface(trim_curve.surface().as_ref(), surface) =>
-                {
-                    Some(trim_curve)
-                }
-                _ => None,
+        // Two nearly equal cylinders can own opposite sides of a seam.
+        // Prefer the actual chart before considering sampled equivalence.
+        let select = |matches: fn(&Surface, &Surface) -> bool| {
+            let mut candidates = curve.associated_geometry().iter().filter_map(|geometry| {
+                let StepSurfaceCurveAssociatedGeometry::ParameterCurve(trim) = geometry else {
+                    return None;
+                };
+                matches(trim.surface().as_ref(), surface).then_some(trim)
+            });
+            let first = candidates.next()?;
+            Some(if orientation {
+                first
+            } else {
+                candidates.next().unwrap_or(first)
             })
+        };
+        select(PartialEq::eq)
+            .or_else(|| select(StepSurfaceCurve3D::same_surface))
             .cloned()
-            .collect::<Vec<_>>();
-        let index = usize::from(!orientation);
-        curves.get(index).or_else(|| curves.first()).cloned()
     }
 
     /// The trimmed sibling of [`Self::face_bound_to_edges`], likewise in the

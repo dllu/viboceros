@@ -22,7 +22,8 @@
 - `monstertruck-io` is a local patch of the Apache-2.0 licensed 0.4.0 crate
   by Yoshinori Tanimura and Moritz Moeller. Its STEP writer labels repeated
   same-face edge uses as `SEAM_CURVE`; its loader retains explicit p-curves on
-  closed surface curves and uses them for exact face trims. See its
+  closed surface curves and prefers an exact surface match when selecting
+  face trims on closely spaced charts. See its
   [license](monstertruck-io/LICENSE).
   Void-shell export uses the required false orientation and reverses the
   underlying face sense to preserve the caller's material boundary orientation.

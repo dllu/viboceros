@@ -69,15 +69,22 @@ pub(super) fn convert_shell(
         }
     }
     let mut incidence = vec![0; shell.edges.len()];
-    let mut first_face = vec![None; shell.edges.len()];
+    let mut first_face = vec![None::<usize>; shell.edges.len()];
     let mut repeated_on_face = vec![false; shell.edges.len()];
+    // A split through a periodic support can put the two seam uses on
+    // different faces with identical surface data. Choose their p-curves
+    // by loop continuity, while keeping the edge topologically mated.
+    let mut shared_chart = vec![false; shell.edges.len()];
     for (face_index, face) in shell.faces.iter().enumerate() {
         for use_ in face.boundaries.iter().flatten() {
             incidence[use_.index] += 1;
             match first_face[use_.index] {
-                Some(first) if first == face_index => repeated_on_face[use_.index] = true,
+                Some(first) => {
+                    repeated_on_face[use_.index] = first == face_index;
+                    shared_chart[use_.index] =
+                        first == face_index || shell.faces[first].surface == face.surface;
+                }
                 None => first_face[use_.index] = Some(face_index),
-                _ => {}
             }
         }
     }
@@ -108,7 +115,7 @@ pub(super) fn convert_shell(
         for boundary in &face.boundaries {
             let mut trims = Vec::with_capacity(boundary.len());
             let mut previous_end = None;
-            let seam_uses = if boundary.iter().any(|use_| repeated_on_face[use_.index]) {
+            let seam_uses = if boundary.iter().any(|use_| shared_chart[use_.index]) {
                 boundary.as_slice()
             } else {
                 &[]
@@ -119,7 +126,7 @@ pub(super) fn convert_shell(
                     .trim_curve
                     .as_ref()
                     .ok_or_else(|| unsupported("missing UV trim"))?;
-                let mut candidates = if repeated_on_face[use_.index] {
+                let mut candidates = if shared_chart[use_.index] {
                     seam_loops::alternatives(
                         &shell.edges[use_.index].curve,
                         &face.surface,
