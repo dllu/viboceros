@@ -1,9 +1,9 @@
 # Native curve revolution
 
-Linux builds with `--features native-smlib` now use usd-brep for Revolve's NURBS
+Linux builds use usd-brep for Revolve's NURBS
 surface construction. Parsing and document staging live in the separate
 `revolve` command module. Native builds exclude the Rust rotational control-net
-builder from this command; other builds retain it.
+builder from this command.
 
 The bridge invokes `SmBSplineSurface::CreateSurfOfRevolution` on a retained
 profile handle and exports through the shared owned surface snapshot. This
@@ -58,7 +58,7 @@ and workspace formatting checks passed.
 
 ```sh
 CMAKE_BUILD_PARALLEL_LEVEL=10 cargo test --release -p viboceros-smlib \
-  --features native --test revolution
+  --test revolution
 CMAKE_BUILD_PARALLEL_LEVEL=10 cargo test --release -p viboceros-command \
-  --features native-smlib revolve
+  revolve
 ```

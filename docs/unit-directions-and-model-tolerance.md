@@ -65,6 +65,6 @@ established by these cases.
 ```sh
 cargo test -p viboceros-geometry --test unit_direction_scale --test planar_boolean_scale
 cargo test -p viboceros-command --test unit_direction_scale
-cargo test --release -p viboceros-geometry -p viboceros-command --features viboceros-command/native-smlib
+cargo test --release -p viboceros-geometry -p viboceros-command
 cargo test --release --bin viboceros
 ```

@@ -21,7 +21,7 @@ def request():
 
 def main():
     q = request()
-    subprocess.run(['cargo', 'build', '--release', '-p', 'viboceros-command', '--features', 'native-smlib', '--example', 'profile_morph_fits'], cwd=ROOT, check=True)
+    subprocess.run(['cargo', 'build', '--release', '-p', 'viboceros-command', '--example', 'profile_morph_fits'], cwd=ROOT, check=True)
     executable = ROOT/'target/release/examples/profile_morph_fits'
     for op in q['operations']:
         subprocess.run([str(executable), op['id'], '1', str(Path(op['artifact_path']).parent)], cwd=ROOT, check=True)

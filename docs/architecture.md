@@ -11,7 +11,7 @@ application. Geometry has no dependency on egui, command parsing or file formats
 | --- | --- |
 | `viboceros-geometry` | Validated primitives, NURBS, B-rep topology, meshes, SubDs and geometry queries |
 | `viboceros-opennurbs` | Shared OpenNURBS build and native geometry/archive adapters |
-| `viboceros-smlib` | Optional usd-brep/SMLib bridge and owned native modeling operands |
+| `viboceros-smlib` | Required usd-brep/SMLib bridge and owned native modeling operands |
 | `viboceros-document` | Objects, immutable geometry snapshots, attributes, layers, groups, blocks and history |
 | `viboceros-io` | 3DM, STL and STEP interchange and unit conversion |
 | `viboceros-drafting` | Typed coordinates, construction-plane constraints, object snaps and tracking |
@@ -24,8 +24,7 @@ NURBS operations to usd-brep. Rust retains document and command policy; copied
 operands and serialized native calls keep ownership explicit. The OpenNURBS
 adapter supplies public SubD construction, evaluation and archives, and shares
 one native build with file interchange. Native [extrusions](extrusions.md) retain
-an immutable archive alongside their validated canonical B-rep view. Portable and native capabilities differ;
-see the [file-format guide](file-formats.md) and individual command limits.
+an immutable archive alongside their validated canonical B-rep view. See the [file-format guide](file-formats.md) and individual command limits.
 
 ## Geometry and command integration
 

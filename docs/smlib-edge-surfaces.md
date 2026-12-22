@@ -1,9 +1,8 @@
 # Native edge surfaces
 
-Linux builds with `--features native-smlib` construct all two-, three- and
+Linux builds construct all two-, three- and
 four-curve EdgeSrf outputs through usd-brep. The command retains its parsing,
 selection, fresh output attributes, input groups and atomic Undo/Redo policy.
-The portable backend remains available in other builds.
 
 Both backends share the existing bounded boundary-order and reversal policy.
 The native adapter imports each ordered curve once and works on private kernel
@@ -56,9 +55,9 @@ from exporter and command policies.
 
 ```sh
 CMAKE_BUILD_PARALLEL_LEVEL=10 cargo test --release -p viboceros-smlib \
-  --features native --test edge_surfaces --test modeling_basis
+  --test edge_surfaces --test modeling_basis
 CMAKE_BUILD_PARALLEL_LEVEL=10 cargo test --release -p viboceros-command \
-  --features native-smlib edge_surface
+  edge_surface
 ```
 
 The initial isolated live capture timed out. Both retained captures then

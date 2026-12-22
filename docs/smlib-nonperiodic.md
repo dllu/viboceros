@@ -1,6 +1,6 @@
 # Native nonperiodic conversion
 
-Linux builds with `--features native-smlib` now use usd-brep for MakeNonPeriodic
+Linux builds use usd-brep for MakeNonPeriodic
 on curves and tensor surfaces. The command retains its mixed-selection policy,
 source identities, attributes, groups, selection, error handling and atomic
 Undo/Redo. Nonperiodic objects are skipped; a wholly ineligible selection still
@@ -38,13 +38,13 @@ not continuous Rhino-parity certificates for arbitrary definitions.
 The shared adapter's degree-17 and one-million-control limits apply to native
 edits. No-op nonperiodic definitions are returned before entering the kernel.
 Pathological weight ranges and broader chart/coordinate extremes remain
-unqualified. Other builds retain the existing portable implementation.
+unqualified.
 
 ```sh
 CMAKE_BUILD_PARALLEL_LEVEL=10 cargo test --release -p viboceros-smlib \
-  --features native --test knot_refinement nonperiodic
+  --test knot_refinement nonperiodic
 CMAKE_BUILD_PARALLEL_LEVEL=10 cargo test --release -p viboceros-command \
-  --features native-smlib make_non_periodic
+  make_non_periodic
 ```
 
 The first isolated live capture timed out. Its retry completed on an isolated

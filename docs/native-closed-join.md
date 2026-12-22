@@ -53,8 +53,8 @@ The [validation record](native-closed-join-validation.json) retains that control
 the unchanged test sources' hashes, actual candidate runs and raw replay data.
 
 ```sh
-cargo test -p viboceros-smlib --features native --test stitch_remote_solid
-cargo test -p viboceros-command --features native-smlib --test native_closed_join
+cargo test -p viboceros-smlib --test stitch_remote_solid
+cargo test -p viboceros-command --test native_closed_join
 ```
 
 The underlying kernel's ray-based surface/curve query path remains unqualified

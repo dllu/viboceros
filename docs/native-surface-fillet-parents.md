@@ -72,7 +72,7 @@ records the actual gates, complete raw comparisons, native ownership probes
 and outstanding limitations. AddressSanitizer leak detection is disabled.
 
 ```sh
-cargo test --release -p viboceros-smlib --features native --test surface_fillet_picks
-cargo test --release -p viboceros-oracle --features native-smlib --lib surface_fillet
+cargo test --release -p viboceros-smlib --test surface_fillet_picks
+cargo test --release -p viboceros-oracle --lib surface_fillet
 python3 -m unittest tools.rhino_oracle.test_surface_fillet_probe
 ```

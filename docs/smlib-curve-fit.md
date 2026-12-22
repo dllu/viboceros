@@ -1,6 +1,6 @@
 # Native FitCrv
 
-Linux `native-smlib` builds use usd-brep basis evaluation and banded solving for
+Linux builds use usd-brep basis evaluation and banded solving for
 FitCrv and the `curve_fit_geometry` oracle. The bridge exports `fit_curve`;
 `try_fit_curve_with_solver` retains degree validation, arc-length preparation,
 natural/kink breaks, endpoint and one-sided kink handles, adaptive bisection,
@@ -20,8 +20,7 @@ validation, refinement and bounded sample caching. `sampler`
 owns parameter maps and source sampling, and `interpolate` owns fixed handles
 and collocation solves. Regression modules are separate from implementation.
 
-Degree-one fits and fully constrained nets bypass the solver. Portable builds
-retain their existing cubic band and general-degree reduced dense solve.
+Degree-one fits and fully constrained nets bypass the solver.
 Internal Sweep1 and Pipe rail fitting now reuse the native producer through
 [sweep operation hooks](smlib-sweep-interpolation.md).
 Native adapter responsibilities and their preserved public entry points are
@@ -65,5 +64,5 @@ reference. Broader Rhino fitting parity remains unqualified. See the
 
 ```sh
 CMAKE_BUILD_PARALLEL_LEVEL=10 cargo test --release -p viboceros-smlib \
-  --features native --test curve_fit --test curve_interpolation --test curve_rebuild
+  --test curve_fit --test curve_interpolation --test curve_rebuild
 ```

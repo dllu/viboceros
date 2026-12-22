@@ -1,6 +1,6 @@
 # Native TweenSurfaces
 
-Linux `native-smlib` builds use usd-brep operations in all three TweenSurfaces
+Linux builds use usd-brep operations in all three TweenSurfaces
 modes, including command preparation and readonly previews. The geometry layer
 retains source ordering, U/V correspondence edits, positive-weight admission,
 output/control budgets, rational displacement, knot/domain policies and history.
@@ -71,5 +71,5 @@ Rhino remain unqualified.
 
 ```sh
 CMAKE_BUILD_PARALLEL_LEVEL=10 cargo test --release -p viboceros-smlib \
-  --features native --test surface_tween --test surface_rebuild
+  --test surface_tween --test surface_rebuild
 ```

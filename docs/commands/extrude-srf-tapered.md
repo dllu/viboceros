@@ -86,7 +86,7 @@ inward draft in the capture subdivides its walls into more faces. See
 [Rhino's command reference](https://docs.mcneel.com/rhino/8/help/en-us/commands/extrudesrftapered.htm).
 
 ```sh
-cargo test -p viboceros-smlib --features native --test surface_tapered_extrusion
+cargo test -p viboceros-smlib --test surface_tapered_extrusion
 cargo test -p viboceros-command -p viboceros extrude_surface_tapered
 python3 -m tools.rhino_oracle viboceros tools/rhino_oracle/fixtures/surface_tapered_extrusion.json
 ```

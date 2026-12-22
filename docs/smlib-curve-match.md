@@ -1,6 +1,6 @@
 # Native curve Match preparation
 
-Linux `native-smlib` builds use usd-brep structural preparation for Match and
+Linux builds use usd-brep structural preparation for Match and
 AverageCurves, including the `curve_match_geometry` oracle. The bridge exposes
 `match_curve_end`, `average_match_curve_ends` and `interpolate_affine_greville`.
 `CurveMatchOperations` keeps target selection, G0/G1/G2 endpoint controls,
@@ -45,11 +45,11 @@ configurations with warnings denied; formatting passes.
 Native basis editing inherits the degree-17, chart, representability and
 resource restrictions documented in the [ledger](usd-brep-limitations.md).
 Affine interpolation keeps the existing 1,000-control preparation ceiling.
-Other builds retain their portable producers. Broader arbitrary-input matching
+Broader arbitrary-input matching
 and fresh SDK parity remain unqualified; new captures are still unavailable
 pending the Wine licensing startup in [isocurve qualification](smlib-isocurves.md).
 
 ```sh
 CMAKE_BUILD_PARALLEL_LEVEL=10 cargo test --release -p viboceros-smlib \
-  --features native --test curve_match --test curve_rebuild
+  --test curve_match --test curve_rebuild
 ```

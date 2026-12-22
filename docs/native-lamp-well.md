@@ -41,6 +41,6 @@ distance, and tolerances. The tolerance-contract regressions also cover a
 shared vertex whose incident edges have different native zone radii.
 
 ```sh
-cargo test -p viboceros-smlib --features native --test lamp_well
-cargo test -p viboceros-smlib --features native --lib plan_tests
+cargo test -p viboceros-smlib --test lamp_well
+cargo test -p viboceros-smlib --lib plan_tests
 ```

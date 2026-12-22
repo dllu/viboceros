@@ -58,6 +58,6 @@ OCCT and GUI harnesses were not run; this ARM bridge builds the actual SMLib
 and SM_API libraries.
 
 ```sh
-cargo test --release -p viboceros-smlib --features native --test curve_intersections
-cargo test --release -p viboceros-oracle --features native-smlib --test curve_contacts_tolerance
+cargo test --release -p viboceros-smlib --test curve_intersections
+cargo test --release -p viboceros-oracle --test curve_contacts_tolerance
 ```

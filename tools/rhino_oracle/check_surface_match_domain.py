@@ -1,9 +1,8 @@
 """Verify curvature knot domains and existing MatchSrf behavior without windows."""
-from . import check_surface_match as runner
 from .merge_surfaces_evidence import ROOT
 
 PROOF=ROOT/'docs/surface-match-domain-proof'
-core_commands=runner.commands
+from .check_surface_match import commands as core_commands
 
 
 def commands():
@@ -19,5 +18,10 @@ def commands():
         yield name,command
 
 
-if __name__=='__main__':
-    runner.PROOF=PROOF;runner.commands=commands;runner.main()
+def main():
+    from .run_checks import run_checks
+    run_checks(PROOF, commands())
+
+
+if __name__ == "__main__":
+    main()

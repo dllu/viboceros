@@ -14,8 +14,11 @@ def commands():
         if name=='python':command=[*command,'tools.rhino_oracle.test_blend_curve_display']
         yield name,command
 
-def main():
-    from . import check_blend_curve_empty as runner
-    runner.PROOF=PROOF;runner.commands=commands;runner.main()
 
-if __name__=='__main__':main()
+def main():
+    from .run_checks import run_checks
+    run_checks(PROOF, commands())
+
+
+if __name__ == "__main__":
+    main()

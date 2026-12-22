@@ -57,7 +57,7 @@ The [validation record](native-isocurve-limits-validation.json) retains its raw
 control, candidate and sanitizer results, completed suite logs and source hashes.
 
 ```sh
-cargo test -p viboceros-smlib --features native \
+cargo test -p viboceros-smlib \
   --test isocurve_pairs --test isocurves --test face_creases
 python3 -m tools.rhino_oracle replay \
   tools/rhino_oracle/fixtures/surface_isocurve_geometry.json \

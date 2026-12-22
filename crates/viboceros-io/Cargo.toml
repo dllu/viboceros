@@ -5,10 +5,6 @@ edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 
-[features]
-# Compatibility for existing build commands. USD BRep is always linked.
-native-smlib = []
-
 [dependencies]
 viboceros-opennurbs.workspace = true
 monstertruck.workspace = true

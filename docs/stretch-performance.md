@@ -86,7 +86,7 @@ Earlier [Stretch validation](stretch-validation.json) remains a historical
 receipt for the command implementation before this optimization.
 
 ```sh
-cargo run --release -p viboceros-command --features native-smlib --example profile_morph_fits -- axis_Spatial_Box 3
+cargo run --release -p viboceros-command --example profile_morph_fits -- axis_Spatial_Box 3
 cargo test -p viboceros-geometry --lib brep::stretch --config 'profile.test.package.viboceros-geometry.opt-level=2'
 cargo test -p viboceros-command --test stretch_command --config 'profile.test.package.viboceros-geometry.opt-level=2'
 python3 -m unittest tools.rhino_oracle.test_morph_fit_performance tools.rhino_oracle.test_stretch

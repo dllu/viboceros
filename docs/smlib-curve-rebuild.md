@@ -1,6 +1,6 @@
 # Native curve Rebuild
 
-Linux `native-smlib` builds use usd-brep for open and periodic curve Rebuild,
+Linux builds use usd-brep for open and periodic curve Rebuild,
 including the readonly command preview and the `curve_rebuild_geometry` oracle.
 The bridge exports `rebuild_curve`; the shared geometry callback
 `try_rebuild_curve_with_interpolation` retains count adjustment, arc-length
@@ -14,7 +14,6 @@ The existing interpolation adapter now accepts degrees and constraint layouts
 for Rebuild as well as InterpCrv and Loft. It reuses `N_BasisDerivs`, native
 banded LU and homogeneous back solving, with exact span checks and normalized
 per-channel residual checks. No extra basis evaluator or linear solver is added.
-Portable builds retain their previous band elimination and Fourier solve.
 
 Periodic uniform Greville collocation is a cyclic band around control
 `floor(degree / 2)`. The adapter aligns those control columns, then orders the
@@ -68,7 +67,7 @@ limits still apply.
 
 ```sh
 CMAKE_BUILD_PARALLEL_LEVEL=10 cargo test --release -p viboceros-smlib \
-  --features native --test curve_rebuild --test curve_interpolation --test loft_basis
+  --test curve_rebuild --test curve_interpolation --test loft_basis
 cmake --build /tmp/viboceros-usd-brep-build \
   --target viboceros_usd_brep_rebuild_interpolation_probe -j 10
 /tmp/viboceros-usd-brep-build/viboceros_usd_brep_rebuild_interpolation_probe

@@ -49,8 +49,8 @@ parity. The growing batch is still rebuilt for each attempted pick.
 Run the operation-count tests and check one retained replay:
 
 ```sh
-cargo test -p viboceros-command --features native-smlib join::breps::native::tests -- --nocapture
-cargo run -p viboceros-oracle --features native-smlib -- --audit \
+cargo test -p viboceros-command join::breps::native::tests -- --nocapture
+cargo run -p viboceros-oracle -- --audit \
   tools/rhino_oracle/fixtures/join_surfaces.json /tmp/join-pick-surfaces.json
 gzip -dc docs/join-pick-surfaces-reference.json.gz | cmp - /tmp/join-pick-surfaces.json
 ```

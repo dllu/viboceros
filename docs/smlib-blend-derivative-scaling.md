@@ -60,7 +60,7 @@ cmake --build /tmp/blend-after --target viboceros_usd_brep_surface_blend_curved_
 python3 tools/usd_brep/compare_surface_blend_producer.py \
   /tmp/blend-before/viboceros_usd_brep_surface_blend_curved_probe \
   /tmp/blend-after/viboceros_usd_brep_surface_blend_curved_probe /tmp/blend-results.json
-cargo test --release -p viboceros-smlib --features native --test surface_blend_producer
+cargo test --release -p viboceros-smlib --test surface_blend_producer
 ```
 
 For sanitizer capture, build both complete native libraries with

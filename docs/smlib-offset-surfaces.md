@@ -1,8 +1,7 @@
 # Native surface offsets
 
 Viboceros uses usd-brep's offset and shell
-operations for OffsetSrf's general geometry stage. The previous planar normal,
-profile and rectangular-solid adapter is compiled only in other builds.
+operations for OffsetSrf's general geometry stage.
 Canonical spheres, cylinders, cones and tori retain their qualified exact
 fast paths; migrating those paths and general command parity remains ongoing.
 

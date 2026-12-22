@@ -35,7 +35,7 @@ covers 45 native cases and 136 API/UI 3DM round trips across both builds.
 Three diagnostic observations and an earlier failed capture remain recorded.
 
 ```sh
-cargo test -p viboceros-smlib --features native --test surface_offset
-cargo test -p viboceros-command --features native-smlib --test offset_surface_tolerance rational_
+cargo test -p viboceros-smlib --test surface_offset
+cargo test -p viboceros-command --test offset_surface_tolerance rational_
 python3 -m tools.rhino_oracle.check_offset_srf_rational
 ```

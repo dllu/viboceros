@@ -1,6 +1,6 @@
 # Native sampled TweenCurves
 
-Linux `native-smlib` builds route TweenCurves sampled-source interpolation
+Linux builds route TweenCurves sampled-source interpolation
 through usd-brep's existing cubic basis and banded matrix routines. The bridge
 exports `curve_tweens`; the shared `try_tween_nurbs_curves_with_sampling`
 callback retains source division, exact coincidence, linear detection, control
@@ -17,8 +17,7 @@ curve-through constructors still accept at most 256 input points.
 
 The large-point callback uses the same cubic preparation and native producer
 as smaller requests. Exact endpoints/handles, constant coordinate channels,
-polynomial weights and local-origin conditioning remain shared. Portable builds
-retain their original linear-memory tridiagonal path for large sample sets.
+polynomial weights and local-origin conditioning remain shared.
 No basis evaluator or linear solver is added.
 
 ControlPoint and Refit retain their direct control construction. Refit still
@@ -69,5 +68,5 @@ captures remain pending the Wine licensing startup described in
 
 ```sh
 CMAKE_BUILD_PARALLEL_LEVEL=10 cargo test --release -p viboceros-smlib \
-  --features native --test curve_tween --test curve_interpolation
+  --test curve_tween --test curve_interpolation
 ```

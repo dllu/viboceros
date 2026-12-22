@@ -1,6 +1,6 @@
 # Native surface seams
 
-Linux `native-smlib` builds route SrfSeam geometry through usd-brep. The shared
+Linux builds route SrfSeam geometry through usd-brep. The shared
 geometry policy checks closure and periodic topology for the complete stored
 homogeneous control net, then edits U before V when Both is selected. Constant
 pole rows do not need to form standalone closed curves. Unselected parameters
@@ -70,7 +70,7 @@ exact comparisons.
 
 ```sh
 CMAKE_BUILD_PARALLEL_LEVEL=10 cargo test --release -p viboceros-smlib \
-  --features native --test surface_seams
+  --test surface_seams
 cmake --build /tmp/viboceros-usd-brep-build \
   --target viboceros_usd_brep_patch_extraction_probe -j 10
 /tmp/viboceros-usd-brep-build/viboceros_usd_brep_patch_extraction_probe

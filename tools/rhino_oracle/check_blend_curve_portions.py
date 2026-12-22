@@ -10,10 +10,11 @@ def commands():
         if name=='python':command=[*command,'tools.rhino_oracle.test_blend_curve_portions']
         yield name,command
 
+
 def main():
-    # Keep the established runner and its guarded SubD hash refresh policy.
-    from . import check_blend_curve_points as runner
-    runner.PROOF=PROOF
-    runner.commands=commands
-    runner.main()
-if __name__=='__main__':main()
+    from .run_checks import run_checks
+    run_checks(PROOF, commands())
+
+
+if __name__ == "__main__":
+    main()

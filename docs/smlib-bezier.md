@@ -1,6 +1,6 @@
 # Native Bezier and single-span decomposition
 
-Linux `native-smlib` builds delegate `ConvertToBeziers` and
+Linux builds delegate `ConvertToBeziers` and
 `ConvertToSingleSpans` to usd-brep's `N_CrvDecomposeBez` and
 [repaired tensor producer](native-tensor-bezier.md), `N_SrfDecomposeToBez`.
 Curve conversion first acquires the existing exact analytic/polycurve NURBS
@@ -71,9 +71,9 @@ speedups.
 
 ```sh
 CMAKE_BUILD_PARALLEL_LEVEL=10 cargo test --release -p viboceros-smlib \
-  --features native --test bezier
+  --test bezier
 CMAKE_BUILD_PARALLEL_LEVEL=10 cargo test --release -p viboceros-command \
-  --features native-smlib bezier
+  bezier
 CMAKE_BUILD_PARALLEL_LEVEL=10 cargo test --release -p viboceros-command \
-  --features native-smlib single_spans
+  single_spans
 ```

@@ -65,7 +65,7 @@ selection, independent interior fitting, broader preparation and performance
 qualification remain unfinished.
 
 ```sh
-cargo run --release -p viboceros-smlib --features native \
+cargo run --release -p viboceros-smlib \
   --example network_family_parameterization -- 60 0.5 > /tmp/local-gordon.json
 ```
 

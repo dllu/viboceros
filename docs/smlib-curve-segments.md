@@ -1,6 +1,6 @@
 # Native curve segment extraction
 
-Linux `native-smlib` builds use usd-brep's `N_CrvExtractCrvSeg` for partial NURBS
+Linux builds use usd-brep's `N_CrvExtractCrvSeg` for partial NURBS
 segments in intersection-overlap outputs and surface-cut clipping. These paths
 share one command backend helper. Parsing, intersection classification, surface
 arrangement, attributes, source identity, grouping, selection and atomic history
@@ -65,7 +65,7 @@ native editing/decomposition comparisons also still match.
 
 ```sh
 CMAKE_BUILD_PARALLEL_LEVEL=10 cargo test --release -p viboceros-smlib \
-  --features native --test curve_segments
+  --test curve_segments
 cmake --build /tmp/viboceros-usd-brep-build --target \
   viboceros_usd_brep_segment_extraction_probe -j 10
 /tmp/viboceros-usd-brep-build/viboceros_usd_brep_segment_extraction_probe

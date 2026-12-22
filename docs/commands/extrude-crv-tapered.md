@@ -68,7 +68,7 @@ See the [qualification record](../tapered-extrusion-qualification.json) and
 [Rhino command reference](https://docs.mcneel.com/rhino/8/help/en-us/commands/extrudecrvtapered.htm).
 
 ```sh
-cargo test -p viboceros-smlib --features native --test tapered
+cargo test -p viboceros-smlib --test tapered
 cargo test -p viboceros-command -p viboceros extrude_tapered
 python3 -m tools.rhino_oracle viboceros tools/rhino_oracle/fixtures/tapered_extrusion.json
 ```

@@ -1,6 +1,6 @@
 # Native curve-offset fitting and editing
 
-Linux `native-smlib` builds use usd-brep's `SmOffsetCurve` evaluator and generic
+Linux builds use usd-brep's `SmOffsetCurve` evaluator and generic
 `SmCurve::ApproximateCurve` for smooth planar NURBS offsets. The approximator's
 parameter-matching mode checks corresponding parameters; analytic substitution
 is disabled. `SmOffsetCurve` uses tangent × normal, so the bridge reverses the
@@ -90,7 +90,7 @@ Configure the probe builds from `tools/usd_brep`. The normal build uses
 
 ```sh
 CMAKE_BUILD_PARALLEL_LEVEL=10 cargo test --release -p viboceros-smlib \
-  --features native --test curve_offset --test curve_offset_fit
+  --test curve_offset --test curve_offset_fit
 cargo test --release -p viboceros-geometry curve_offset
 cmake --build /tmp/viboceros-usd-brep-build --target \
   viboceros_usd_brep_offset_hermite_probe viboceros_usd_brep_offset_adapter_probe

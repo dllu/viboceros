@@ -67,6 +67,6 @@ policy, topology or viewport parity.
 ```sh
 cargo test -p viboceros-geometry --test flow_direction_units
 cargo test -p viboceros-command --test curve_array_units --test flow_direction_units
-cargo test --release -p viboceros-geometry -p viboceros-command --features viboceros-command/native-smlib
+cargo test --release -p viboceros-geometry -p viboceros-command
 cargo test --release --bin viboceros
 ```

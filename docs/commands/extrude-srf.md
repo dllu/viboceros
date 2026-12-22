@@ -110,7 +110,7 @@ cutters, negative and oblique sweeps, and enclosed cutter apertures.
 · [Rhino command reference](https://docs.mcneel.com/rhino/8/help/en-us/commands/extrudesrf.htm)
 
 ```sh
-cargo test -p viboceros-smlib --features native --test surface_extrusion
+cargo test -p viboceros-smlib --test surface_extrusion
 cargo test -p viboceros-command -p viboceros extrude_surface
 python3 -m tools.rhino_oracle viboceros tools/rhino_oracle/fixtures/surface_extrusion.json
 ```

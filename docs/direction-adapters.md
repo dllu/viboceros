@@ -74,6 +74,6 @@ surface frames, splop differentials, ArraySrf and OrientOnSrf.
 ```sh
 cargo test -p viboceros-command --test direction_adapters
 cargo test -p viboceros-geometry --test direction_frames
-cargo test --release -p viboceros-geometry -p viboceros-command --features viboceros-command/native-smlib
+cargo test --release -p viboceros-geometry -p viboceros-command
 cargo test --release --bin viboceros
 ```

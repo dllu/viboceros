@@ -1,10 +1,10 @@
 # Native closed-solid BooleanSplit
 
-Linux builds with `--features native-smlib` route closed planar and curved operands
+Linux builds route closed planar and curved operands
 directly through the [SMLib bridge](smlib-import.md), without preparing a Rust
 Boolean arrangement first. Arithmetic, work-limit, topology and native failures
 propagate before model changes. Finite-plane and open-sheet operands retain their
-qualified Rust paths; builds without the feature use the Rust implementation.
+qualified Rust paths.
 
 ## Partition and lineage
 
@@ -43,9 +43,9 @@ and retained inputs are released from command selection.
 
 ```sh
 GIT_LFS_SKIP_SMUDGE=1 git submodule update --init third_party/usd-brep
-CMAKE_BUILD_PARALLEL_LEVEL=10 cargo run --release --features native-smlib
-cargo test -p viboceros-command --release --features native-smlib
-cargo run -p viboceros-command --release --features native-smlib \
+CMAKE_BUILD_PARALLEL_LEVEL=10 cargo run --release
+cargo test -p viboceros-command --release
+cargo run -p viboceros-command --release \
   --example curved_split -- /tmp/viboceros-curved-split
 ```
 

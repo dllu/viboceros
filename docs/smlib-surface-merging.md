@@ -46,6 +46,6 @@ See the public [MergeSrf command](https://docs.mcneel.com/rhino/8/help/en-us/com
 and [MergeSurfaces API](https://mcneel.github.io/rhinocommon-api-docs/api/RhinoCommon/html/M_Rhino_Geometry_Brep_MergeSurfaces_1.htm).
 
 ```sh
-cargo test -p viboceros-smlib --features native --test surface_merge
+cargo test -p viboceros-smlib --test surface_merge
 python3 -m tools.rhino_oracle.check_merge_surfaces
 ```

@@ -1,6 +1,6 @@
 # Native morph preview preparation
 
-Linux `native-smlib` morph previews now reuse the existing usd-brep degree-
+Linux morph previews now reuse the existing usd-brep degree-
 elevation, isocurve and curve-segment adapters. This extends
 [native morph interpolation](smlib-morph-interpolation.md) to preparation and
 wire generation; no new elevation, extraction or trimming algorithm is added.
@@ -64,7 +64,7 @@ or Rhino-speed claim. See the [usd-brep ledger](usd-brep-limitations.md).
 
 ```sh
 CMAKE_BUILD_PARALLEL_LEVEL=10 cargo test --release -p viboceros-smlib \
-  --features native --test morph_preview --test morph_interpolation
+  --test morph_preview --test morph_interpolation
 CMAKE_BUILD_PARALLEL_LEVEL=10 cargo test --release -p viboceros \
-  --features native-smlib preview
+  preview
 ```

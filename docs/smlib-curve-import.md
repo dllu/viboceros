@@ -70,5 +70,5 @@ above remain part of the qualification.
 
 ```sh
 CMAKE_BUILD_PARALLEL_LEVEL=10 cargo test --release -p viboceros-smlib \
-  --features native --test curve_import
+  --test curve_import
 ```

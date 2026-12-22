@@ -1,6 +1,6 @@
 # Native degree changes
 
-Linux builds with `--features native-smlib` now use usd-brep for all
+Linux builds use usd-brep for all
 `ChangeDegree` modes on curves and untrimmed tensor surfaces. Parsing, degree
 limits, mixed selections, identities, attributes, groups, selection and atomic
 Undo/Redo retain the existing command policy.
@@ -54,13 +54,13 @@ changes are approximations without a certified deviation bound. Broader
 ill-conditioned interpolation, mixed-sign rational weights and chart extremes
 remain unqualified. Full-order interior discontinuities now use the qualified
 piecewise native elevation path. These tests establish the recorded cases,
-not arbitrary Rhino parity or kernel speedups. Other builds retain the portable backend.
+not arbitrary Rhino parity or kernel speedups.
 
 ```sh
 CMAKE_BUILD_PARALLEL_LEVEL=10 cargo test --release -p viboceros-smlib \
-  --features native --test degree_change
+  --test degree_change
 CMAKE_BUILD_PARALLEL_LEVEL=10 cargo test --release -p viboceros-command \
-  --features native-smlib change_degree
+  change_degree
 ```
 
 Verification passed 2,129 geometry tests, 1,313 native command tests (two

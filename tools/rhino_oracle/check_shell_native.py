@@ -25,9 +25,9 @@ def commands():
 
 
 def main():
-    from . import check_blend_curve_empty as runner
-    runner.PROOF = PROOF; runner.commands = commands; runner.main()
+    from .run_checks import run_checks
+    run_checks(PROOF, commands())
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()

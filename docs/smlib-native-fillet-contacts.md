@@ -1,6 +1,6 @@
 # Native NURBS fillet contacts
 
-Linux `native-smlib` builds now use `SmCurveFilletExecutive` to solve curved
+Linux builds use `SmCurveFilletExecutive` to solve curved
 NURBS-to-line, NURBS-to-arc and NURBS-to-NURBS contacts in `Fillet` and
 `FilletCorners`. The shared geometry walker retains picking, corner ordering,
 analytic line/arc handling, internal sharp-knot preparation and joining policy.
@@ -77,7 +77,7 @@ qualification, arbitrary conditioning, rational smooth Connect parity and
 whole-model performance remain further work.
 
 ```sh
-cargo test --release -p viboceros-smlib --features native --test fillet_contacts
+cargo test --release -p viboceros-smlib --test fillet_contacts
 cargo test --release -p viboceros-geometry --lib fillet
 python3 -m tools.numerics.compare_native_curve_connections /tmp/contacts.json \
   --include-corners

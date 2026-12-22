@@ -64,7 +64,7 @@ exercise the ordered API; native interactive Point selection is not replayed.
 
 ```sh
 cargo test -p viboceros-geometry --test loft_points_native
-cargo test -p viboceros-smlib --features native --test loft_points_native
+cargo test -p viboceros-smlib --test loft_points_native
 cargo test -p viboceros-geometry --test loft_points_native -- --ignored
 ```
 

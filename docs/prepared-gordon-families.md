@@ -65,7 +65,7 @@ unfinished. No proprietary implementation was inspected.
 ```sh
 python3 -m tools.rhino_oracle rhino tools/rhino_oracle/fixtures/network_curve_fit.json \
   --output /tmp/rhino-network-curve-fit.json
-cargo run --release -p viboceros-smlib --features native \
+cargo run --release -p viboceros-smlib \
   --example network_parameterization > /tmp/prepared-gordon.json
 ```
 

@@ -1,6 +1,6 @@
 # Native point interpolation
 
-Linux `native-smlib` builds route InterpCrv and the interpolated modes of
+Linux builds route InterpCrv and the interpolated modes of
 CurveThroughPt/CurveThroughPolyline through usd-brep's cubic basis and matrix
 routines. The bridge exports `interpolate_curve` for SDK policy and
 `interpolate_curve_for_command` for command policy. The curve-through API and
@@ -27,8 +27,7 @@ original coordinates. Backend errors propagate through typed command conversion.
 
 The portable model retains its tridiagonal/pivoted fallback and periodic faer
 solve. [Native TweenCurves sampling](smlib-curve-tween.md) now shares the banded
-producer beyond the public 256-point interpolation budget; portable builds keep
-their original linear-memory path without packing dense job data.
+producer beyond the public 256-point interpolation budget.
 No additional basis evaluator or linear solver is implemented.
 
 The [native regressions](../crates/viboceros-smlib/tests/curve_interpolation.rs)
@@ -64,5 +63,5 @@ coordinate ratios, continuous parity and kernel speedups remain unqualified.
 
 ```sh
 CMAKE_BUILD_PARALLEL_LEVEL=10 cargo test --release -p viboceros-smlib \
-  --features native --test curve_interpolation --test loft_basis
+  --test curve_interpolation --test loft_basis
 ```

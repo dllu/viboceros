@@ -54,4 +54,4 @@ in bounded unit cases is not a general runtime or Rhino performance claim.
 
 The [validation record](exact-isocurve-restriction-validation.json) retains the
 test, compiler, sanitizer and diagnostic evidence. Reproduce the diagnostic with
-`cargo run --release -p viboceros-smlib --features native --example network_parameterization`.
+`cargo run --release -p viboceros-smlib --example network_parameterization`.

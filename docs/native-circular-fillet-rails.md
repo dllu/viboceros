@@ -46,5 +46,5 @@ command workflow remain unfinished. See the
 results and their scope.
 
 ```sh
-cargo test --release -p viboceros-smlib --features native --test circular_fillet_rails --test surface_fillets
+cargo test --release -p viboceros-smlib --test circular_fillet_rails --test surface_fillets
 ```

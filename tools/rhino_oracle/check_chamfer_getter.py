@@ -21,7 +21,11 @@ def commands():
     yield 'native-connections', ['cargo','test','-p','viboceros-smlib','--features','native','--test','curve_connections','--','--nocapture']
     yield 'connection-geometry', ['cargo','test','-p','viboceros-geometry','--lib','curve_connect_pair','--','--nocapture']
 
+
 def main():
-    from . import check_blend_curve_empty as runner
-    runner.PROOF=PROOF;runner.commands=commands;runner.main()
-if __name__=='__main__': main()
+    from .run_checks import run_checks
+    run_checks(PROOF, commands())
+
+
+if __name__ == "__main__":
+    main()

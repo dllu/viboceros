@@ -72,6 +72,6 @@ queries and full Rhino command parity remain unqualified. No performance or
 leak-free claim is made.
 
 ```sh
-cargo test -p viboceros-smlib --features native \
+cargo test -p viboceros-smlib \
   --test surface_patch --test surface_seams --test isocurve_pairs
 ```

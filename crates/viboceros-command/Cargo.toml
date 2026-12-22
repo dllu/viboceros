@@ -18,10 +18,6 @@ viboceros-drafting.workspace = true
 viboceros-geometry.workspace = true
 viboceros-io.workspace = true
 
-[features]
-# Compatibility for existing build commands. USD BRep is always linked.
-native-smlib = []
-
 [dev-dependencies]
 flate2.workspace = true
 serde_json.workspace = true

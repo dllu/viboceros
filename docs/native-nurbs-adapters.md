@@ -28,6 +28,6 @@ by about `6.7e-7`, while a continuous bound places the entire profile within
 certificates, not an implementation of Rhino's adaptive fitting policy.
 
 ```sh
-cargo test -p viboceros-smlib --features native --lib knot_refinement
+cargo test -p viboceros-smlib --lib knot_refinement
 cargo test -p viboceros-oracle --test refit_join_certificate
 ```

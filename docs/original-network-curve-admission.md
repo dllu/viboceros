@@ -59,7 +59,7 @@ surface fitting policy and broader Rhino comparisons remain unfinished.
 Reproduce the observations with:
 
 ```sh
-cargo run --release -p viboceros-smlib --features native \
+cargo run --release -p viboceros-smlib \
   --example network_parameterization > /tmp/network-original-bounds.json
 ```
 

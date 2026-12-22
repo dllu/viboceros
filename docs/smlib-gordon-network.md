@@ -1,6 +1,6 @@
 # Gordon curve-network foundation
 
-The optional native kernel exposes
+The native kernel exposes
 `viboceros_smlib::gordon_network_surface(curves, edge_tolerance, interior_tolerance)`.
 It constructs a surface through two crossing curve families using usd-brep's
 existing Gordon implementation. Rhino-compatible `NetworkSrf` fitting remains
@@ -169,7 +169,7 @@ NetworkSrf implementation.
 Reproduce the candidate and reference captures with:
 
 ```sh
-cargo run -p viboceros-oracle --features native-smlib -- \
+cargo run -p viboceros-oracle -- \
   tools/rhino_oracle/fixtures/network_surface.json /tmp/gordon.json
 python3 -m tools.rhino_oracle rhino \
   tools/rhino_oracle/fixtures/network_surface.json --output /tmp/rhino-network.json

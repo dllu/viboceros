@@ -33,5 +33,5 @@ inspection angles must be read from their captured document settings.
 python3 -m unittest tools.rhino_oracle.test_loft_refit_probe_angles \
   tools.rhino_oracle.test_loft_refit_probe_captures
 cargo test -p viboceros-geometry --test refit_join_knots_native --frozen
-cargo test -p viboceros-smlib --features native --test refit_join_knots --frozen
+cargo test -p viboceros-smlib --test refit_join_knots --frozen
 ```

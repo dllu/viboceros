@@ -1,6 +1,6 @@
 # Native general surface intersections
 
-Linux `native-smlib` builds extend Intersect, IntersectTwoSets and the surface
+Linux builds extend Intersect, IntersectTwoSets and the surface
 cutter query used by Split with usd-brep's `SmSurface::GlobalSurfaceIntersect`.
 The established exact analytic dispatcher runs first, preserving its specific
 coincidence and singularity restrictions. Its unimplemented general nonplanar
@@ -77,9 +77,9 @@ topology or injectivity. Arbitrary conditioning and speed relative to Rhino
 remain unqualified.
 
 ```sh
-cargo test -p viboceros-smlib --features native --test surface_intersections
+cargo test -p viboceros-smlib --test surface_intersections
 cargo test -p viboceros-geometry --lib surface_surface_backend
-cargo test -p viboceros-command --features native-smlib --lib curve_intersections::tests
+cargo test -p viboceros-command --lib curve_intersections::tests
 cmake -S tools/usd_brep -B /tmp/surface-contacts -G Ninja \
   -DCMAKE_BUILD_TYPE=Release -DVIBOCEROS_CURVE_INTERSECTION_DISTANCE_PATCH=ON \
   -DVIBOCEROS_CURVE_SELF_INTERSECTION_PAIRS_PATCH=ON

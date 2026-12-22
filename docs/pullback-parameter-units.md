@@ -62,6 +62,6 @@ CreateUVCrv sizing/projection parity remain outside this matrix.
 ```sh
 cargo test -p viboceros-geometry --test surface_pullback_units
 cargo test -p viboceros-command --test create_uv_curve_units
-cargo test --release -p viboceros-geometry -p viboceros-command --features viboceros-command/native-smlib
+cargo test --release -p viboceros-geometry -p viboceros-command
 cargo test --release --bin viboceros
 ```

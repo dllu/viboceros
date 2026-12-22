@@ -152,7 +152,7 @@ Unsupported sections fail before model edits. This policy is inferred from
 public SDK captures; it does not inspect proprietary code. Explicit UV span
 continuation remains available as a separate geometry operation.
 
-With `native-smlib`, endpoint continuation can use the existing usd-brep
+Endpoint continuation can use the existing usd-brep
 surface intersector for general NURBS patches. The portable analytic producer
 runs first; its specific restrictions keep their measured policies. Native
 trace candidates use the shared arc-length sampler and constrained spline
@@ -292,8 +292,8 @@ and the [command workflow](https://docs.mcneel.com/rhino/8/help/en-us/commands/o
 ```sh
 cargo test -p viboceros-geometry --lib surface_geodesic
 cargo test -p viboceros-geometry --lib surface_curve_offset
-cargo test -p viboceros-command --features native-smlib --lib surface_curve_offset
-cargo test -p viboceros --features native-smlib --bin viboceros surface_curve_offset
+cargo test -p viboceros-command --lib surface_curve_offset
+cargo test -p viboceros --bin viboceros surface_curve_offset
 cargo test -p viboceros-geometry --lib cash_karp
 cargo test -p viboceros-geometry --test surface_geodesic_native -- --nocapture
 python3 -m unittest tools.rhino_oracle.test_surface_curve_offset

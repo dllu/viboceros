@@ -34,7 +34,7 @@ establish general adaptive Loft Refit or performance parity.
 
 ```sh
 cargo test -p viboceros-oracle --test loft_refit_angles_native --frozen
-cargo test -p viboceros-oracle --features native-smlib \
+cargo test -p viboceros-oracle \
   --test loft_refit_angles_native --frozen
 python3 -m unittest tools.rhino_oracle.test_loft_refit_angles
 ```

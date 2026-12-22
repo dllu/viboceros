@@ -41,6 +41,6 @@ extreme model scales, continuous error bounds or complete Rhino parity.
 
 ```sh
 cargo test -p viboceros-oracle --test loft_ordering_native
-cargo test -p viboceros-oracle --features native-smlib --test loft_ordering_native
+cargo test -p viboceros-oracle --test loft_ordering_native
 python3 -m unittest tools.rhino_oracle.test_loft_ordering
 ```

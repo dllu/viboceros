@@ -13,6 +13,11 @@ def commands():
         if name=='native-sheet-export':
             yield 'native-rational-fit',['cargo','test','-p','viboceros-smlib','--features','native','--test','surface_offset']
 
-if __name__=='__main__':
-    from . import check_offset_srf_trims as runner
-    runner.PROOF=PROOF;runner.commands=commands;runner.main()
+
+def main():
+    from .run_checks import run_checks
+    run_checks(PROOF, commands())
+
+
+if __name__ == "__main__":
+    main()

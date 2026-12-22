@@ -54,12 +54,12 @@ the baseline, source hashes, passing checks and this known failure.
 Reproduce the candidate and raw comparison from the repository root:
 
 ```sh
-cargo run -p viboceros-oracle --features native-smlib -- \
+cargo run -p viboceros-oracle -- \
   tools/rhino_oracle/fixtures/join_surface_differences.json /tmp/join-source-uv.json
 python3 tools/rhino_oracle/join_source_uv_comparison.py \
   docs/join-source-uv-native-before.json /tmp/join-source-uv.json \
   tools/rhino_oracle/observations/join_surface_differences.json /tmp/join-source-uv-comparison.json
 cargo test -p viboceros-geometry face_uv
-cargo test -p viboceros-smlib --features native --test stitching
-cargo test -p viboceros-command --features native-smlib join::
+cargo test -p viboceros-smlib --test stitching
+cargo test -p viboceros-command join::
 ```

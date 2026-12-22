@@ -85,6 +85,6 @@ ARM build executes the actual SMLib and SM_API libraries.
 ```sh
 cmake --build <native-build> --target viboceros_smlib_drop_curve_probe -j10
 <native-build>/viboceros_smlib_drop_curve_probe
-cargo test --release -p viboceros-smlib --features native
-cargo test --release -p viboceros-command --features native-smlib
+cargo test --release -p viboceros-smlib
+cargo test --release -p viboceros-command
 ```

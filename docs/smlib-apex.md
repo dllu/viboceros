@@ -1,6 +1,6 @@
 # Native apex extrusion
 
-Linux builds with `--features native-smlib` use usd-brep for ExtrudeCrvToPoint's
+Linux builds use usd-brep for ExtrudeCrvToPoint's
 sheet and capped-solid geometry. Parsing and transactional document policy now
 live in the separate `extrude_apex` command module. The direct Rust apex surface
 and cap constructors are excluded from this command in native builds.
@@ -54,7 +54,7 @@ formatting checks passed.
 
 ```sh
 CMAKE_BUILD_PARALLEL_LEVEL=10 cargo test --release -p viboceros-smlib \
-  --features native --test apex
+  --test apex
 CMAKE_BUILD_PARALLEL_LEVEL=10 cargo test --release -p viboceros-command \
-  --features native-smlib extrude_curve_to_point
+  extrude_curve_to_point
 ```

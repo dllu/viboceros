@@ -1,6 +1,6 @@
 # Native directed curve segments and parameter splits
 
-Linux `native-smlib` builds reuse the checked usd-brep segment extractor for
+Linux builds reuse the checked usd-brep segment extractor for
 point/parameter `Split` and directed point/parameter `SubCrv` extraction. The
 SubCrv point/parameter preview uses the same preparation backend as acceptance.
 Source identity, attributes, groups, selection, option parsing, and undo remain
@@ -60,7 +60,7 @@ caching, hover/options updates, cancellation and surface-edge reuse.
 
 ```sh
 CMAKE_BUILD_PARALLEL_LEVEL=10 cargo test --release -p viboceros-smlib \
-  --features native --test directed_segments
+  --test directed_segments
 CMAKE_BUILD_PARALLEL_LEVEL=10 cargo test --release -p viboceros-command \
-  --features native-smlib split_curve
+  split_curve
 ```

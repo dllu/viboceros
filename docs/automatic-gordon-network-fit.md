@@ -98,9 +98,9 @@ between one reference output and simultaneous source preservation/output
 matching. No mismatch is relabeled as passing and no limit changes here.
 
 ```sh
-cargo run --release -p viboceros-smlib --features native --example fitted_network \
+cargo run --release -p viboceros-smlib --example fitted_network \
   > /tmp/fitted-network.json
-cargo run --release -p viboceros-smlib --features native --example fitted_network \
+cargo run --release -p viboceros-smlib --example fitted_network \
   nonuniform_network > /tmp/fitted-network-nonuniform.json
 ```
 

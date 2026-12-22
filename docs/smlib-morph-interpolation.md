@@ -1,6 +1,6 @@
 # Native morph interpolation
 
-Linux `native-smlib` builds now reuse usd-brep collocation and matrix solving
+Linux builds reuse usd-brep collocation and matrix solving
 for Bend, Twist, Taper, Maelstrom and deformable OrientOnSrf curve/surface
 fitting. The public surface-morph oracle APIs and prepared viewport cages
 select the same producer. Shared B-rep fitting routes each edge and face
@@ -78,7 +78,7 @@ startup described in [isocurve qualification](smlib-isocurves.md). See the
 
 ```sh
 CMAKE_BUILD_PARALLEL_LEVEL=10 cargo test --release -p viboceros-smlib \
-  --features native --test morph_interpolation
+  --test morph_interpolation
 CMAKE_BUILD_PARALLEL_LEVEL=10 cargo test --release -p viboceros \
-  --features native-smlib preview
+  preview
 ```

@@ -48,7 +48,7 @@ agree. Asymmetric line boundaries, folded inputs, general open/closed
 correspondence, and some reported extrema still differ from Rhino.
 
 ```sh
-cargo run --quiet -p viboceros-oracle --features native-smlib -- \
+cargo run --quiet -p viboceros-oracle -- \
   tools/rhino_oracle/fixtures/curve_deviation_overlap.json /tmp/crv-overlap.json
 python3 -m tools.rhino_oracle.curve_deviation_comparison \
   tools/rhino_oracle/fixtures/curve_deviation_overlap.json /tmp/crv-overlap.json \

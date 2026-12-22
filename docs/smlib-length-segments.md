@@ -1,6 +1,6 @@
 # Native numeric-length and midpoint segments
 
-Linux `native-smlib` builds route numeric-length, locked-direction and midpoint
+Linux builds route numeric-length, locked-direction and midpoint
 SubCrv NURBS extraction through the same usd-brep segment producer used by
 point/parameter SubCrv. The command's numeric helpers prepare the anchor-relative
 sampling curve and final partial NURBS intervals with the shared extraction
@@ -52,6 +52,6 @@ and timing records include the harness rather than establishing kernel speedups.
 
 ```sh
 CMAKE_BUILD_PARALLEL_LEVEL=10 cargo test --release -p viboceros-smlib \
-  --features native --test length_segments
-CMAKE_BUILD_PARALLEL_LEVEL=10 cargo test --release --features native-smlib subcurve_preview
+  --test length_segments
+CMAKE_BUILD_PARALLEL_LEVEL=10 cargo test --release subcurve_preview
 ```

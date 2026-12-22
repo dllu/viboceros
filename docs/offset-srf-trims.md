@@ -33,8 +33,7 @@ General trimmed solids, multiple support charts, singularities and comparative
 performance are unqualified. This historical qualification retains the nonuniform rational
 curvature-break input's atomic decline; its newer [patch-fitting path](offset-srf-rational.md)
 has separate targeted checks. The trimmed repair also declines supports with G2
-breaks until separate chart fitting is available. General curved offsets require
-`native-smlib`.
+breaks until separate chart fitting is available.
 
 [Qualification](offset-srf-trims-validation.json) ·
 [Reproduce](../tools/rhino_oracle/check_offset_srf_trims.py) ·

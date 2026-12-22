@@ -1,7 +1,7 @@
 # Mesh Boolean commands
 
-Enable `native-smlib` for `MeshBooleanUnion`, `MeshBooleanIntersection`,
-`MeshBooleanDifference`, and `MeshBooleanSplit`. They accept meshes, surfaces,
+`MeshBooleanUnion`, `MeshBooleanIntersection`,
+`MeshBooleanDifference`, and `MeshBooleanSplit` accept meshes, surfaces,
 and polysurfaces. Surface inputs use the existing display mesher; curved-surface compatibility is pending.
 
 Union takes at least two selected objects. Intersection, Difference, and Split
@@ -40,7 +40,7 @@ See the [backend evidence](mesh-boolean-geometry.md) for triangulation and kerne
 ownership details. Surface samples do not prove continuous surface equality.
 
 ```sh
-cargo test -p viboceros-command --features native-smlib --test mesh_boolean_command_native -- --nocapture --test-threads=1 > /tmp/mesh-boolean-commands.log 2>&1
-cargo test -p viboceros --features native-smlib mesh_boolean -- --nocapture --test-threads=1 > /tmp/mesh-boolean-getters.log 2>&1
+cargo test -p viboceros-command --test mesh_boolean_command_native -- --nocapture --test-threads=1 > /tmp/mesh-boolean-commands.log 2>&1
+cargo test -p viboceros mesh_boolean -- --nocapture --test-threads=1 > /tmp/mesh-boolean-getters.log 2>&1
 python3 -m tools.rhino_oracle.report_mesh_boolean_commands /tmp/mesh-boolean-commands.log /tmp/mesh-boolean-getters.log
 ```

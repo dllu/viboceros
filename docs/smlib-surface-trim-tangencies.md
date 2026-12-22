@@ -61,7 +61,7 @@ without suitable native contact pairs can retain the existing classification.
 Arbitrary conditioning and speed relative to Rhino remain unqualified.
 
 ```sh
-cargo test -p viboceros-smlib --features native --test surface_intersections
+cargo test -p viboceros-smlib --test surface_intersections
 cargo test -p viboceros-geometry --lib surface_surface_backend
 cmake -S tools/usd_brep -B /tmp/trim-tangencies -G Ninja \
   -DCMAKE_BUILD_TYPE=Release -DVIBOCEROS_CURVE_INTERSECTION_DISTANCE_PATCH=ON \

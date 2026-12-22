@@ -72,7 +72,7 @@ and is worse than the earlier crossing-constrained arc-length candidate
 (`0.0007333`). This smooth-clock policy remains experimental and unselected.
 
 ```sh
-cargo run --release -p viboceros-smlib --features native \
+cargo run --release -p viboceros-smlib \
   --example network_family_parameterization -- 60 > /tmp/shared-family.json
 ```
 

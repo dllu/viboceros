@@ -1,6 +1,6 @@
 # Native curve self-intersections
 
-Linux `native-smlib` builds use usd-brep's `SmCurve::GlobalCurveSelfIntersect`
+Linux builds use usd-brep's `SmCurve::GlobalCurveSelfIntersect`
 for IntersectSelf and SelSelfIntersectingCrv. Supported inputs enter one native
 global search instead of the command's recursive span comparison. Unsupported
 working frames retain the portable search; supported native failures propagate.
@@ -67,9 +67,9 @@ failure. Sampled acceptance does not certify continuous overlap or event
 completeness, and performance relative to Rhino remains unqualified.
 
 ```sh
-cargo test --release -p viboceros-smlib --features native --test curve_self_intersections
-cargo test --release -p viboceros-command --features native-smlib --lib intersect_self
-cargo test --release -p viboceros-oracle --features native-smlib --lib self_intersect
+cargo test --release -p viboceros-smlib --test curve_self_intersections
+cargo test --release -p viboceros-command --lib intersect_self
+cargo test --release -p viboceros-oracle --lib self_intersect
 cmake -S tools/usd_brep -B /tmp/self-intersections -G Ninja \
   -DCMAKE_BUILD_TYPE=Release \
   -DVIBOCEROS_CURVE_INTERSECTION_DISTANCE_PATCH=ON \

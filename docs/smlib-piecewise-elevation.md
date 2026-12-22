@@ -55,7 +55,7 @@ or arbitrary signed-weight conditioning.
 
 ```sh
 CMAKE_BUILD_PARALLEL_LEVEL=10 cargo test --release -p viboceros-smlib \
-  --features native --test degree_change --test surface_tween
+  --test degree_change --test surface_tween
 cmake --build /tmp/viboceros-usd-brep-build \
   --target viboceros_usd_brep_piecewise_elevation_probe -j 10
 /tmp/viboceros-usd-brep-build/viboceros_usd_brep_piecewise_elevation_probe

@@ -1,6 +1,6 @@
 # Native section matching for Loft, Sweep1 and Pipe
 
-Linux `native-smlib` builds prepare common section bases using the existing
+Linux builds prepare common section bases using the existing
 usd-brep clamping, exact degree elevation and knot-refinement adapters. Loft,
 Sweep1 and Pipe's sweep-model paths now use this preparation. Both ordered API
 and command Loft paths share it, including 3DM construction probes.
@@ -25,8 +25,7 @@ Section ordering, seam/orientation policy, rail frames, local/global blending,
 automatic Loft end handles, periodic interpolation, adaptive sweep fitting,
 crease topology and final domains retain their existing implementations.
 Sweep fitting retains its existing solver. Loft now delegates its interpolation
-to [native basis and matrix routines](smlib-loft-interpolation.md); portable builds
-retain faer. No new fitting solver is added.
+to [native basis and matrix routines](smlib-loft-interpolation.md). No new fitting solver is added.
 
 The native skin convenience producer has different open control counts and
 closed end-condition policy, so replacing the complete Loft with it would not
@@ -76,5 +75,5 @@ Loft region policy are retained with their frozen producer sources; see
 
 ```sh
 CMAKE_BUILD_PARALLEL_LEVEL=10 cargo test -p viboceros-smlib \
-  --features native --test loft_basis --test section_sweep
+  --test loft_basis --test section_sweep
 ```

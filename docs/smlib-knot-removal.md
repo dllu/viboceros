@@ -1,6 +1,6 @@
 # Native knot removal
 
-Linux `native-smlib` builds now use usd-brep for `RemoveKnot` on curves and
+Linux builds use usd-brep for `RemoveKnot` on curves and
 untrimmed tensor surfaces. The command retains selection, parsing, object
 identity, attributes, groups, Undo/Redo and atomic rejection of invalid edits.
 Periodic curves and periodic surface directions remain ineligible.
@@ -55,13 +55,12 @@ round-trip exactly; refinement rejects changed interior bases. Arbitrary
 extreme span ratios remain unqualified. Removal is an approximation without
 a certified deviation bound. These observations qualify the recorded SDK
 operations and command regressions, not all Rhino inputs or kernel speedups.
-Other builds retain the portable backend.
 
 ```sh
 CMAKE_BUILD_PARALLEL_LEVEL=10 cargo test --release -p viboceros-smlib \
-  --features native --test knot_removal
+  --test knot_removal
 CMAKE_BUILD_PARALLEL_LEVEL=10 cargo test --release -p viboceros-command \
-  --features native-smlib remove_knot
+  remove_knot
 cmake --build /tmp/viboceros-usd-brep-build --target viboceros_usd_brep_knot_removal_probe
 /tmp/viboceros-usd-brep-build/viboceros_usd_brep_knot_removal_probe
 ```

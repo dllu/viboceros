@@ -129,7 +129,7 @@ the command corpus verifies separate output objects. See
 [Rhino's command reference](https://docs.mcneel.com/rhino/8/help/en-us/commands/extrudesrftopoint.htm).
 
 ```sh
-cargo test -p viboceros-smlib --features native --test surface_apex_extrusion
+cargo test -p viboceros-smlib --test surface_apex_extrusion
 cargo test -p viboceros-oracle --test surface_apex_native
 python3 -m tools.rhino_oracle replay tools/rhino_oracle/fixtures/surface_apex_tangents.json \
   --observations tools/rhino_oracle/observations/surface_apex_tangents.json \

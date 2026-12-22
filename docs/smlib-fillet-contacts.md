@@ -4,7 +4,7 @@
 extraction adapter. The records below retain the earlier implementation at
 commit `2cf12526` through immutable Git references.
 
-Linux `native-smlib` builds use the checked usd-brep segment producer for
+Linux builds use the checked usd-brep segment producer for
 NURBS contact intervals in `Fillet` and `FilletCorners`. The shared contact
 solver retains its root selection, circular arcs and analytic leaf edits.
 `PolyCurve3::try_fillet_corners_with_nurbs` delegates NURBS extraction for
@@ -64,10 +64,10 @@ Rational smooth Connect parity and whole-model performance also remain further
 work.
 
 ```sh
-cargo test --release -p viboceros-smlib --features native --test fillet_contacts
+cargo test --release -p viboceros-smlib --test fillet_contacts
 cargo test --release -p viboceros-geometry --lib fillet
 cargo test --release -p viboceros-command -p viboceros-oracle \
-  --features viboceros-command/native-smlib,viboceros-oracle/native-smlib fillet
+  fillet
 python3 -m tools.numerics.compare_native_curve_connections /tmp/fillet-contacts.json \
   --include-corners
 ```

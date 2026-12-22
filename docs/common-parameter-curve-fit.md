@@ -49,7 +49,7 @@ The native example compares three construction choices on the retained
 `biquadratic_network` fixture:
 
 ```sh
-cargo run --release -p viboceros-smlib --features native \
+cargo run --release -p viboceros-smlib \
   --example network_parameterization > /tmp/network-parameterization.json
 ```
 

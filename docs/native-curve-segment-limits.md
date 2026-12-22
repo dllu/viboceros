@@ -70,6 +70,6 @@ The subsequently repaired `N_CrvSplit` has a separate
 continuous Rhino parity or kernel speedup is claimed.
 
 ```sh
-cargo test -p viboceros-smlib --features native \
+cargo test -p viboceros-smlib \
   --test curve_segment_limits --test curve_segments --test directed_segments
 ```

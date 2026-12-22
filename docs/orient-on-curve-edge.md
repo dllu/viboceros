@@ -65,6 +65,6 @@ currently accepts point endpoints and one placement per command.
 ```sh
 cargo test -p viboceros --bin viboceros orient_curve
 cargo test -p viboceros-command -p viboceros-oracle --lib orient_on_curve
-cargo test -p viboceros-oracle --features native-smlib --lib orient_on_curve
+cargo test -p viboceros-oracle --lib orient_on_curve
 python3 -m unittest tools.rhino_oracle.test_orient_on_curve
 ```

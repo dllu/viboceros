@@ -34,10 +34,8 @@ CMAKE_BUILD_PARALLEL_LEVEL=10 cargo run --release
 ```
 
 Compiler, CMake and system TBB requirements are in the [bridge guide](smlib-bridge.md).
-Default builds retain the Rust Boolean kernel. With `native-smlib`, Difference
-routes closed planar and curved inputs directly to SMLib; the Rust convex and
-polyhedral Difference adapters are compiled only without that feature. Native
-errors propagate before document edits. [Union](smlib-set-booleans.md) also enters
+BooleanDifference uses SMLib for closed planar and curved inputs.
+Errors propagate before document edits. [Union](smlib-set-booleans.md) also enters
 SMLib directly. Common Intersection also enters SMLib directly, as do two-set
 intersections with closed operands.
 Open sheets remain unsupported by native subtraction.
@@ -88,7 +86,7 @@ These cases remain further work.
 ## Reproduce the document workflow
 
 ```sh
-cargo test -p viboceros-smlib --features native --release
+cargo test -p viboceros-smlib --release
 cargo test -p viboceros-command --release
 cargo run -p viboceros-command --release \
   --example curved_difference -- /tmp/viboceros-curved-difference

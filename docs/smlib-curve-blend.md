@@ -1,12 +1,11 @@
 # Native exact curve Blend
 
-Linux `native-smlib` builds construct curve `Blend` controls with the same
+Linux builds construct curve `Blend` controls with the same
 usd-brep endpoint interpolator as `BlendSrf`. The shared
 [`EndpointInterpolation`](../crates/viboceros-geometry/src/endpoint_interpolation.rs)
 represents independent position, first-derivative and second-derivative rows on
 `[0,1]`. Native `N_BasisDerivs`, LU and homogeneous back solving produce the
 minimum-degree control net, without sampling or refitting the source ends.
-Portable builds also use this shared endpoint construction.
 
 The core retains endpoint picking, source tangent/curvature queries, the
 Rhino-calibrated default handles, independent explicit handles and bulges, and
@@ -46,9 +45,9 @@ regressions check its source retention and undo/redo. Malformed backend results
 and injected backend errors are rejected in the core before any document edit.
 
 ```sh
-cargo test --release -p viboceros-smlib --features native --test curve_blend
-cargo test --release -p viboceros-oracle --features native-smlib --lib blend_curve::tests
-cargo test --release -p viboceros-command --features native-smlib blend::tests
+cargo test --release -p viboceros-smlib --test curve_blend
+cargo test --release -p viboceros-oracle --lib blend_curve::tests
+cargo test --release -p viboceros-command blend::tests
 python3 -m tools.numerics.compare_native_curve_blends /tmp/blend-replay.json
 python3 -m tools.rhino_oracle replay tools/rhino_oracle/fixtures/blend_lines.json \
   --observations tools/rhino_oracle/observations/blend_lines.json \

@@ -4,10 +4,9 @@
 
 [Limitations and bugs found during integration](usd-brep-limitations.md)
 
-USD BRep is required in current builds. The former Cargo feature names
-`native-smlib` and `native` are accepted for scripts written before the
-migration. Portable-build results in qualification records describe older
-revisions.
+Every build uses usd-brep. Remove the old `native-smlib` and `native` Cargo
+feature flags from local scripts. Portable results in archived qualifications
+describe older revisions.
 
 NVIDIA's [USD BRep](https://github.com/NVIDIA-Omniverse/usd-brep) is pinned as
 `third_party/usd-brep` at [release 1.0.1](https://github.com/NVIDIA-Omniverse/usd-brep/releases/tag/v1.0.1), commit
@@ -153,7 +152,7 @@ ctest --test-dir /tmp/viboceros-usd-brep-build --output-on-failure
 
 Skipping LFS downloads is sufficient for this primitive-based experiment.
 Large upstream fixtures remain pointer files; fetch them with Git LFS before
-using those fixtures. Normal Viboceros builds only require OpenNURBS.
+using those fixtures. Viboceros itself requires both submodules.
 
 `tools/usd_brep/CMakeLists.txt` builds unmodified SMLib and SM_API sources as
 shared libraries. It preserves the upstream release graphics-callback class

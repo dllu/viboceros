@@ -66,5 +66,5 @@ Release verification passed 1,310 command tests and 68 native bridge tests
 
 ```sh
 CMAKE_BUILD_PARALLEL_LEVEL=10 cargo test --release -p viboceros-smlib \
-  --features native --test modeling_basis --test curve_import
+  --test modeling_basis --test curve_import
 ```

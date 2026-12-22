@@ -16,9 +16,7 @@ removes offset differences while retaining each curve's directional constraints.
 The native handles serve both classification and the sheet/solid producers.
 Eligible perpendicular planar sweeps now use the shared public OpenNURBS
 [typed extrusion factory](creator-extrusions.md); oblique and nonplanar sweeps
-retain the modeling-kernel producers. BothSides preserves the signed path. Portable builds reuse the
-geometry crate's existing control-polygon plane classifier through a shared
-normal-returning helper.
+retain the modeling-kernel producers. BothSides preserves the signed path.
 
 The adapter rechecks the native point-set classification after requesting the
 normal because that query can rerun the fitter and replace the cached type.
@@ -62,10 +60,10 @@ that fail with the native backend. Workspace formatting also passed.
 
 ```sh
 CMAKE_BUILD_PARALLEL_LEVEL=10 cargo test --release -p viboceros-command \
-  --features native-smlib extrude_curve
+  extrude_curve
 CMAKE_BUILD_PARALLEL_LEVEL=10 cargo test --release -p viboceros-smlib \
-  --features native --test curve_planes
+  --test curve_planes
 CMAKE_BUILD_PARALLEL_LEVEL=10 cargo test --release -p viboceros-oracle \
-  --features native-smlib curve_extrusion_replay_tests
+  curve_extrusion_replay_tests
 cargo test --release -p viboceros-oracle curve_extrusion_replay_tests
 ```

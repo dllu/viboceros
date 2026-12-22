@@ -40,7 +40,7 @@ coefficients, and comparative performance remain unqualified. The
 method and the original three commands' separate gaps.
 
 ```sh
-cargo test -p viboceros-command --features native-smlib --test mesh_boolean_command_native -- --nocapture --test-threads=1 > /tmp/mesh-boolean-commands.log 2>&1
-cargo test -p viboceros --features native-smlib mesh_boolean -- --nocapture --test-threads=1 > /tmp/mesh-boolean-getters.log 2>&1
+cargo test -p viboceros-command --test mesh_boolean_command_native -- --nocapture --test-threads=1 > /tmp/mesh-boolean-commands.log 2>&1
+cargo test -p viboceros mesh_boolean -- --nocapture --test-threads=1 > /tmp/mesh-boolean-getters.log 2>&1
 python3 -m tools.rhino_oracle.report_mesh_boolean_sets /tmp/mesh-boolean-commands.log /tmp/mesh-boolean-getters.log
 ```

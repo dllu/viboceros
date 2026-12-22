@@ -68,6 +68,6 @@ including sphere poles, with the current adapter.
 ```sh
 cargo test -p viboceros-geometry --test surface_parameter_frames
 cargo test -p viboceros-command --test surface_parameter_placement
-cargo test --release -p viboceros-geometry -p viboceros-command --features viboceros-command/native-smlib
+cargo test --release -p viboceros-geometry -p viboceros-command
 cargo test --release --bin viboceros
 ```

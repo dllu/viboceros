@@ -48,7 +48,7 @@ outside this record's scope. A failed initial Cylinder macro is retained as
 an excluded diagnostic; corrected captures set Solid at the base prompt.
 
 ```sh
-cargo test -p viboceros-command --release --features native-smlib \
+cargo test -p viboceros-command --release \
   --test creator_extrusions_native -- --nocapture > /tmp/creator-extrusions.log
 python3 -m tools.rhino_oracle.report_creator_extrusions /tmp/creator-extrusions.log
 python3 -m unittest tools.rhino_oracle.test_creator_extrusions

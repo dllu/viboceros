@@ -22,28 +22,11 @@ def commands():
     yield 'subd-ui-native',['cargo','test','--bin','viboceros','--features','native-smlib','subd_primitives','--','--nocapture']
     yield 'python-subd',['python3','-m','unittest','tools.rhino_oracle.test_subd_box','tools.rhino_oracle.test_subd_plane']
 
-def main():
-    from . import check_blend_curve_empty as runner
-    import hashlib,json
-    from types import SimpleNamespace
-    run=runner.subprocess.run
-    def checked_run(command,**kwargs):
-        # A full geometry run can finish while the independent command/UI
-        # checks run. Reuse it only with identical geometry sources and log.
-        path=PROOF/'geometry-prechecked.json'
-        if command==['cargo','test','-p','viboceros-geometry','--lib']and path.exists():
-            receipt=json.loads(path.read_bytes())
-            digest=lambda p:hashlib.sha256(p.read_bytes()).hexdigest()
-            if receipt['command']!=command or receipt['status']!=0 or any(digest(ROOT/p)!=v for p,v in receipt['sources'].items()):raise ValueError('stale geometry receipt')
-            log=PROOF/receipt['log']
-            if digest(log)!=receipt['log_sha256']:raise ValueError('geometry log hash')
-            print('Reusing completed full geometry suite with verified sources',flush=True)
-            import gzip
-            return SimpleNamespace(returncode=0,stdout=gzip.decompress(log.read_bytes()))
-        return run(command,**kwargs)
-    runner.subprocess.run=checked_run
-    runner.PROOF=PROOF;runner.commands=commands
-    try:runner.main()
-    finally:runner.subprocess.run=run
 
-if __name__=='__main__':main()
+def main():
+    from .run_checks import run_checks
+    run_checks(PROOF, commands())
+
+
+if __name__ == "__main__":
+    main()

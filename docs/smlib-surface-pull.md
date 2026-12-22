@@ -51,7 +51,7 @@ checks rather than a complete compatibility result. Ownership regressions cover
 source, surface, face and result cleanup at SDK failure boundaries.
 
 ```sh
-cargo test -p viboceros-smlib --features native --lib surface_pull
+cargo test -p viboceros-smlib --lib surface_pull
 cargo test -p viboceros-oracle --lib surface_pull
 python3 -m tools.rhino_oracle viboceros \
   tools/rhino_oracle/fixtures/pull_curve_surface.json

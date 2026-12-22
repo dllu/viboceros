@@ -1,6 +1,6 @@
 # Native curve/surface intersections
 
-Linux `native-smlib` builds use usd-brep's `SmSurface::GlobalCurveIntersect` for
+Linux builds use usd-brep's `SmSurface::GlobalCurveIntersect` for
 curve/surface contacts in Intersect, IntersectTwoSets, cutting Split/Trim and
 surface Split with curve cutters. Curve/B-rep contacts use the same producer
 for each underlying face, retaining shared UV trim containment, hole clipping,
@@ -66,9 +66,9 @@ Arbitrary conditioning, general overlap completeness and performance relative to
 Rhino remain unqualified.
 
 ```sh
-cargo test -p viboceros-smlib --features native --test curve_surface_intersections
+cargo test -p viboceros-smlib --test curve_surface_intersections
 cargo test -p viboceros-geometry --lib curve_surface_backend
-cargo test -p viboceros-command --features native-smlib --lib intersect
+cargo test -p viboceros-command --lib intersect
 cmake -S tools/usd_brep -B /tmp/curve-surfaces -G Ninja \
   -DCMAKE_BUILD_TYPE=Release -DVIBOCEROS_CURVE_INTERSECTION_DISTANCE_PATCH=ON \
   -DVIBOCEROS_CURVE_SELF_INTERSECTION_PAIRS_PATCH=ON

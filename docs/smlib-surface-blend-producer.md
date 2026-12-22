@@ -40,7 +40,7 @@ Its `surface_blend_producer` integration test runs all 24 cases in isolated
 processes, so a future native abort is an ordinary failed test.
 
 ```sh
-cargo test --release -p viboceros-smlib --features native --test surface_blend_producer
+cargo test --release -p viboceros-smlib --test surface_blend_producer
 cmake -S tools/usd_brep -B /tmp/usd-brep-probe -DCMAKE_BUILD_TYPE=Release \
   -DVIBOCEROS_BLEND_RAIL_PATCH=ON
 cmake --build /tmp/usd-brep-probe --target viboceros_usd_brep_surface_blend_probe -j 10

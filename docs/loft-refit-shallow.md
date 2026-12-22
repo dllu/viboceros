@@ -37,7 +37,7 @@ relaxed.
 ```sh
 cargo test -p viboceros-geometry --lib loft --frozen
 cargo test -p viboceros-oracle --test loft_refit_shallow_native --frozen
-cargo test -p viboceros-oracle --features native-smlib \
+cargo test -p viboceros-oracle \
   --test loft_refit_shallow_native --frozen
 python3 -m unittest tools.rhino_oracle.test_loft_refit_shallow_angles
 ```

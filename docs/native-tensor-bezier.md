@@ -63,6 +63,6 @@ unqualified. Upstream `repo.sh`/`prog_test`, USD, Python binding, OCCT and GUI
 harnesses were not run; this ARM bridge builds the actual SMLib/SM_API sources.
 
 ```sh
-cargo test --release -p viboceros-smlib --features native \
+cargo test --release -p viboceros-smlib \
   --test tensor_bezier --test bezier
 ```

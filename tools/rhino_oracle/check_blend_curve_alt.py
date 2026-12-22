@@ -12,7 +12,12 @@ def commands():
         if name.startswith(prefixes)or name in names:
             if name=='python':command=[*command,'tools.rhino_oracle.test_blend_curve_alt']
             yield name,command
+
+
 def main():
-    from . import check_blend_curve_points as runner
-    runner.PROOF=PROOF;runner.commands=commands;runner.main()
-if __name__=='__main__':main()
+    from .run_checks import run_checks
+    run_checks(PROOF, commands())
+
+
+if __name__ == "__main__":
+    main()

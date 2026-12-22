@@ -1,6 +1,6 @@
 # Native multiple-knot removal
 
-Linux `native-smlib` builds now use usd-brep for `RemoveMultiKnot` on curves
+Linux builds use usd-brep for `RemoveMultiKnot` on curves
 and untrimmed tensor surfaces. Parsing, mixed selections, object identities,
 attributes, groups, selection and atomic Undo/Redo retain the existing policy.
 Periodic curves and selected periodic surface directions are rejected before
@@ -49,13 +49,13 @@ long removal sequences. Surface angle sampling is not a continuous maximum
 certificate, and removal has no certified deviation bound. Arbitrary ill-
 conditioned inputs and extreme span/weight ratios remain unqualified. These
 tests establish the recorded cases, not arbitrary Rhino parity or kernel
-speedups. Other builds retain the portable backend.
+speedups.
 
 ```sh
 CMAKE_BUILD_PARALLEL_LEVEL=10 cargo test --release -p viboceros-smlib \
-  --features native --test multiple_knot_removal
+  --test multiple_knot_removal
 CMAKE_BUILD_PARALLEL_LEVEL=10 cargo test --release -p viboceros-command \
-  --features native-smlib remove_multi_knot
+  remove_multi_knot
 ```
 
 The first isolated live capture timed out; its terminal retry succeeded using

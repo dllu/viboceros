@@ -51,8 +51,8 @@ subsequently repairs that orientation failure; the newer qualification records
 the translated-chart executions and remaining matching limits.
 
 ```sh
-cargo test -p viboceros-smlib --features native --test unclamped_brep
-cargo test -p viboceros-command --features native-smlib --test native_unclamped_join
+cargo test -p viboceros-smlib --test unclamped_brep
+cargo test -p viboceros-command --test native_unclamped_join
 python3 -m tools.rhino_oracle audit tools/rhino_oracle/fixtures/join_curved_certificates.json
 ```
 

@@ -44,7 +44,7 @@ regressions additionally retain kink/tangent selection, asymmetric charts,
 trim holes, shared topology, source purity and idempotence.
 
 ```sh
-cargo test -p viboceros-smlib --features native --test isocurve_pairs --test face_creases
+cargo test -p viboceros-smlib --test isocurve_pairs --test face_creases
 ```
 
 The opt-in CMake target `viboceros_smlib_isocurve_pair_baseline` overrides only the

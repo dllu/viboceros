@@ -40,6 +40,6 @@ retains the complete source surface. Extreme scales, near contacts, native face
 segmentation and comparative performance require further qualification.
 
 ```sh
-cargo test -p viboceros-smlib --features native --test mesh_split
+cargo test -p viboceros-smlib --test mesh_split
 python3 -m tools.rhino_oracle.report_mesh_split_kernel REPLAY_LOG
 ```

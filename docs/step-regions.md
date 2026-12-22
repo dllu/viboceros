@@ -1,10 +1,7 @@
 # Curved STEP material regions
 
-Build the application with `--features native-smlib` to preserve closed curved
-cavities in `ExportStep Native=Yes`. The optional I/O feature of the same name
-also enables this path for the library writer. Default builds retain the exact
-convex planar certificate and continue to emit unsupported curved shells as
-separate surface models.
+Every build supports closed curved cavities in `ExportStep Native=Yes`.
+The library writer uses the same material-region classification.
 
 The SMLib importer now returns the parent forest produced by its existing
 component intersection and containment checks. Each outward shell starts one
@@ -37,7 +34,7 @@ are unchanged.
 ```sh
 GIT_LFS_SKIP_SMUDGE=1 git submodule update --init third_party/usd-brep
 CMAKE_BUILD_PARALLEL_LEVEL=10 cargo run -p viboceros-io \
-  --features native-smlib --example step_regions --release -- \
+  --example step_regions --release -- \
   /tmp/viboceros-step-regions-owned
 WINEDLLOVERRIDES='sspicli,secur32,schannel=b' \
   tools/rhino_oracle/run_headless.sh rhino \

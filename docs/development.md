@@ -23,6 +23,13 @@ in the selected package.
 
 ## Focused checks
 
+Use `python3 -m tools.rhino_oracle.check_fillet_closed --list` to inspect a
+regression suite. Omit `--list` to run it, use `--resume` after an interruption
+or `--resume --rerun NAME` to repeat one check. The runner uses the current
+usd-brep build once per distinct command. New logs go under
+`target/oracle-checks/`. Report scripts still verify the original command
+inventories and saved evidence under `docs/`.
+
 Choose the relevant [validation guide](development/checks.md): native kernel,
 Booleans and topology, curves and surfaces, or UI and measurement. Each guide
 keeps its detailed evidence and limitations with the subsystem it exercises.

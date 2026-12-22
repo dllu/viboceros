@@ -1,6 +1,6 @@
 # Native point-grid surfaces
 
-Linux `native-smlib` builds route `SrfPtGrid`, the `surface_grid` oracle API,
+Linux builds route `SrfPtGrid`, the `surface_grid` oracle API,
 and point-grid 3DM construction through usd-brep basis evaluation and matrix
 solving. `SrfControlPtGrid` directly stores its supplied control net.
 
@@ -27,8 +27,7 @@ and input-residual check. All four homogeneous channels remain in the batch layo
 factorization is reused across every row of the other axis. Open grids retain
 their homogeneous back-solver’s existing arithmetic order. Native preparation
 does not build
-the portable dense collocation matrices. Portable builds retain faer full-pivot
-LU and the independent Rust basis implementation.
+the portable dense collocation matrices.
 
 Closed directions of degree greater than one constrain independent Greville
 sites, including sites outside the active domain. `N_BasisDerivs` already
@@ -125,5 +124,5 @@ unqualified.
 
 ```sh
 CMAKE_BUILD_PARALLEL_LEVEL=10 cargo test --release -p viboceros-smlib \
-  --features native --test point_grid --test surface_tween
+  --test point_grid --test surface_tween
 ```

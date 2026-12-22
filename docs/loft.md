@@ -51,7 +51,7 @@ structural path, as do segmented inputs with positional jumps.
 degree elevation and knot insertion. It then normalizes endpoint weights through
 the shared [projective normalizer](nurbs-numerics.md#endpoint-weight-normalization),
 without Rhino's near-equal-weight approximation.
-Linux `native-smlib` builds now delegate those exact section edits to usd-brep
+Linux builds delegate those exact section edits to usd-brep
 while sharing the same weight and interpolation policy. See
 [native section matching](smlib-section-bases.md).
 **Unequal endpoint-weight ratios can move later profiles:**
@@ -60,8 +60,7 @@ Consequently this policy is not unconditional interpolation of the original
 curves, even for interpolating loft styles. Tests explicitly demonstrate this
 displacement instead of assuming shape preservation.
 
-`loft/interpolate` shares the homogeneous targets and section policy across
-backends. Portable builds use faer's full-pivot LU; `native-smlib` uses
+`loft/interpolate` uses
 [usd-brep basis evaluation and pivoted LU](smlib-loft-interpolation.md), factoring
 once for all channels. U runs through sections; V follows each compatible section.
 

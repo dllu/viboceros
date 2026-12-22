@@ -23,8 +23,10 @@ def commands():
         'merge_surface_command', 'merge_surfaces', 'client', 'capture_family', 'structural_sdk']]]
 
 
-if __name__ == '__main__':
-    from . import check_offset_srf_trims as runner
-    runner.PROOF = PROOF
-    runner.commands = commands
-    runner.main()
+def main():
+    from .run_checks import run_checks
+    run_checks(PROOF, commands())
+
+
+if __name__ == "__main__":
+    main()

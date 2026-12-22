@@ -29,11 +29,11 @@ to the document only after Rust B-rep validation.
 ```sh
 GIT_LFS_SKIP_SMUDGE=1 git submodule update --init third_party/usd-brep
 CMAKE_BUILD_PARALLEL_LEVEL=10 cargo test -p viboceros-smlib \
-  --features native --test fillet_edges --test boundary_validation --release
+  --test fillet_edges --test boundary_validation --release
 CMAKE_BUILD_PARALLEL_LEVEL=10 cargo run -p viboceros-smlib \
-  --features native --example fillet_edges --release -- \
+  --example fillet_edges --release -- \
   /tmp/viboceros-fillet-edges-owned
-cargo run --release --features native-smlib
+cargo run --release
 ```
 
 The example writes editable 3DM/STEP fixtures for a single physical box edge,

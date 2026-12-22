@@ -1,6 +1,6 @@
 # Native surface intersections with face trims
 
-Linux `native-smlib` builds now intersect general surfaces with partial B-rep
+Linux builds intersect general surfaces with partial B-rep
 faces, including holes and restrictions on both operands. Intersect,
 IntersectTwoSets and surface cutter queries use this path when the established
 analytic dispatcher has no general nonplanar implementation. Known analytic
@@ -73,9 +73,9 @@ Rhino remain unqualified. The subsequent
 boundaries with fitted UV traces at `1e-6` and `1e-9` model tolerances.
 
 ```sh
-cargo test -p viboceros-smlib --features native --test surface_intersections
+cargo test -p viboceros-smlib --test surface_intersections
 cargo test -p viboceros-geometry --lib surface_surface_backend
-cargo test -p viboceros-command --features native-smlib --lib curve_intersections::tests
+cargo test -p viboceros-command --lib curve_intersections::tests
 cmake -S tools/usd_brep -B /tmp/surface-trims -G Ninja \
   -DCMAKE_BUILD_TYPE=Release -DVIBOCEROS_CURVE_INTERSECTION_DISTANCE_PATCH=ON \
   -DVIBOCEROS_CURVE_SELF_INTERSECTION_PAIRS_PATCH=ON

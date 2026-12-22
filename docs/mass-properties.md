@@ -144,7 +144,7 @@ A diagnostic example writes editable 3DM bodies before running mass queries,
 and retains query errors independently in JSON:
 
 ```sh
-cargo run --release -p viboceros-smlib --features native --example surface_fillets -- /tmp/viboceros-surface-fillets
+cargo run --release -p viboceros-smlib --example surface_fillets -- /tmp/viboceros-surface-fillets
 ```
 
 ## Validation

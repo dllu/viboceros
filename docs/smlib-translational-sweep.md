@@ -25,8 +25,7 @@ Native builds use usd-brep `SmBSplineSurface::CreateSweepSurface` with
 profiles are recentered independently and restored afterward. This constructs
 `profile(u) + path(v) - path(start)`, retaining exact rational tensor data.
 The public `SmApiCreateSweep` wrapper selects a rotating approximate sweep;
-see the [limitations ledger](usd-brep-limitations.md). Portable builds use the
-existing Rust tensor constructor. Both routes reuse public OpenNURBS continuity
+see the [limitations ledger](usd-brep-limitations.md). Sweeps reuse public OpenNURBS continuity
 queries, the shared exact face grid, and existing planar-hole capping. Closed
 seams are retained; cap and wall boundaries share their original edges.
 
@@ -53,8 +52,8 @@ All seven captured 9×9 grids match at `1e-10` absolute / `1e-12` relative epsil
 with maximum coordinate error `7.11e-15`. Grids do not certify the continuous locus.
 
 ```sh
-cargo test -p viboceros-oracle --features native-smlib --test curve_path_native
-cargo test -p viboceros-command --features native-smlib --lib extrude_curve_along_curve
+cargo test -p viboceros-oracle --test curve_path_native
+cargo test -p viboceros-command --lib extrude_curve_along_curve
 ```
 
 See the [official extrusion options](https://docs.mcneel.com/rhino/8/help/en-us/commands/extrudecrvalongcrv.htm)

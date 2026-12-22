@@ -1,10 +1,10 @@
 # Native curve intersections
 
-Linux `native-smlib` builds use usd-brep's `SmCurve::GlobalCurveIntersect` for
+Linux builds use usd-brep's `SmCurve::GlobalCurveIntersect` for
 point and overlap proposals in Intersect, curve-cutting Split/Trim and NURBS
 Offset/OffsetMultiple joins and region checks. Document selection, attributes,
 output types, source replacement, history and intersection choice remain in the
-existing command/geometry policies. Portable builds retain their existing search.
+existing command/geometry policies.
 
 The adapter uses the shared canonical working-curve preparation: translated and
 scaled geometry, unit parameter domains and common signed weight gauges. It
@@ -96,10 +96,10 @@ curve-cut, 86 intersection and 36 curve-offset tests. Native/portable lint with
 warnings denied and formatting pass.
 
 ```sh
-cargo test --release -p viboceros-smlib --features native
-cargo test -p viboceros-command --features native-smlib curve_cut
-cargo test -p viboceros-command --features native-smlib intersect
-cargo test -p viboceros-command --features native-smlib offset_curve
+cargo test --release -p viboceros-smlib
+cargo test -p viboceros-command curve_cut
+cargo test -p viboceros-command intersect
+cargo test -p viboceros-command offset_curve
 cmake -S tools/usd_brep -B /tmp/intersections \
   -G Ninja -DCMAKE_BUILD_TYPE=Release \
   -DVIBOCEROS_CURVE_INTERSECTION_DISTANCE_PATCH=ON

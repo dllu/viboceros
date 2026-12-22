@@ -1,6 +1,6 @@
 # Native exact BlendSrf construction
 
-Linux `native-smlib` builds use usd-brep's checked knot edits to clamp BlendSrf
+Linux builds use usd-brep's checked knot edits to clamp BlendSrf
 parents, its exact degree elevation to align boundary degrees, and its knot
 refinement to align boundary bases. Rectangular parent restrictions also use
 the existing native trim adapter. Command construction and the interactive
@@ -63,12 +63,12 @@ Command and GUI regressions cover preview cancellation, source identities,
 trimming, joining, undo/redo and 3DM export.
 
 ```sh
-cargo test --release -p viboceros-smlib --features native --test surface_blend
-cargo test --release -p viboceros-smlib --features native --lib native_blend_hermite_rows
+cargo test --release -p viboceros-smlib --test surface_blend
+cargo test --release -p viboceros-smlib --lib native_blend_hermite_rows
 cargo test --release -p viboceros-geometry surface_blend
-cargo test --release -p viboceros-command --features native-smlib blend_surface
-cargo test --release -p viboceros --features native-smlib blend_surface
-cargo run --release -p viboceros-smlib --features native --example blend_surface
+cargo test --release -p viboceros-command blend_surface
+cargo test --release -p viboceros blend_surface
+cargo run --release -p viboceros-smlib --example blend_surface
 ```
 
 The example checks full control-net agreement and reports complete construction

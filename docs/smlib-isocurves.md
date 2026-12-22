@@ -1,6 +1,6 @@
 # Native isocurve extraction
 
-Linux `native-smlib` builds route ExtractIsocurve, its density-based ExtractAll
+Linux builds route ExtractIsocurve, its density-based ExtractAll
 mode, trim-aware B-rep portions, Contour boundary/isocurve preparation and
 CreateUVCrv rectangle sizing through usd-brep's `N_SrfExtractIsoCrv` producer.
 The native adapter exposes `surface_isocurve(surface, direction, parameter)`;
@@ -40,7 +40,7 @@ The [current producer qualification](native-isocurve-limits.md) covers the repai
 Shared callback APIs retain density station rules, extent/resource filtering,
 trim intersections and lossless local-domain restoration. The native command
 uses both isocurve extraction and the existing checked curve trimmer for clipped
-face portions. Display wire construction and portable builds retain their
+face portions. Display wires retain their
 existing default producers. Document selection, attributes and history remain
 with the command layer; native handles never enter document state.
 
@@ -77,7 +77,7 @@ continuous parity or kernel speedups.
 
 ```sh
 CMAKE_BUILD_PARALLEL_LEVEL=10 cargo test --release -p viboceros-smlib \
-  --features native --test isocurves
+  --test isocurves
 cmake --build /tmp/viboceros-usd-brep-build \
   --target viboceros_usd_brep_isocurve_probe -j 10
 /tmp/viboceros-usd-brep-build/viboceros_usd_brep_isocurve_probe

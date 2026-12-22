@@ -7,8 +7,7 @@ curved inputs; its overlap policy and reported minima still need compatibility
 work. The backend and its earlier diagnostic capture remain separate from
 command behavior.
 
-Enable `native-smlib` in the application/oracle or `native` in
-`viboceros-smlib`. The producer accepts the existing `CurveRef` families through
+The producer accepts the existing `CurveRef` families through
 the shared canonical NURBS importer and normalized working frame. Every returned
 witness contains normalized NURBS fractions, original source parameters, two
 source points and their actual distance. The shared `parameter_from_nurbs` map
@@ -81,13 +80,13 @@ local side runs the backend only when `keep_marks` is omitted. The original
 committed response records `command_registered=false` at its capture revision;
 replaying now reports the command's current registration. An explicit
 `keep_marks` boolean selects the new command workflow instead.
-The backend diagnostic requires `native-smlib` locally and a private settings scheme with one
+The backend diagnostic requires a private settings scheme with one
 iteration on Rhino. The initial capture used command echo off and retained
 empty histories; its raw SDK observations remain in a separate initial capture.
 The final capture enables echo and requires a nonempty history.
 
 ```sh
-cargo run --quiet -p viboceros-oracle --features native-smlib -- \
+cargo run --quiet -p viboceros-oracle -- \
   tools/rhino_oracle/fixtures/curve_deviation.json /tmp/curve-distances.json
 ```
 

@@ -78,6 +78,6 @@ Sanitizer execution disables leak detection. Upstream USD, Python binding, OCCT,
 GUI and `repo.sh`/`prog_test` harnesses were not run.
 
 ```sh
-cargo test -p viboceros-smlib --features native \
+cargo test -p viboceros-smlib \
   --test exact_split --test knot_refinement --test directed_segments
 ```

@@ -1,6 +1,6 @@
 # Native MakePeriodic smoothing
 
-With `native-smlib`, `MakePeriodic Smooth=Yes` and the Python oracle's curve and
+`MakePeriodic Smooth=Yes` and the Python oracle's curve and
 surface conversion probes delegate periodic collocation to usd-brep. The shared
 core checks closure and control counts, preserves active knots, selects the
 first in-domain periodic Greville phase, evaluates normalized homogeneous
@@ -24,7 +24,7 @@ domain. They retain their own Greville phase rather than the uniform Rebuild
 column shift. An appended domain endpoint describes the interval and
 does not add a repeated target constraint.
 
-The portable implementation remains available for builds without usd-brep,
+The Rust implementation handles
 degrees above 17 and more than 1,000 unique controls. A requested surface axis
 outside those bounds selects the shared portable surface producer. Supported
 native failures propagate. Surface conversion packs up to 512 control rows
@@ -53,8 +53,8 @@ extreme gauges, tiny channels, preserved mixed periodic rows, rejected callback
 output and second-batch failure without source mutation.
 
 ```sh
-cargo test --release -p viboceros-smlib --features native --test make_periodic
-cargo test --release -p viboceros-command --features native-smlib make_periodic
+cargo test --release -p viboceros-smlib --test make_periodic
+cargo test --release -p viboceros-command make_periodic
 ```
 
 The three retained request sets `curve_make_periodic`,

@@ -1,6 +1,6 @@
 # Native union and intersection
 
-Linux builds with `--features native-smlib` route BooleanUnion directly through
+Linux builds route BooleanUnion directly through
 the [SMLib bridge](smlib-import.md) for closed planar and curved solids. The old
 Rust Union adapter and shell participation helpers are compiled only without
 that feature. Common BooleanIntersection enters SMLib directly; two-set
@@ -67,8 +67,7 @@ near-equality, broad compound configurations, tangencies and output ordering
 still need qualification. These checks do not establish every Rhino policy.
 
 Both paths prepare geometry and metadata before any model edits, then use the
-existing selection, DeleteInput and one-step history logic. Default builds retain
-the Rust implementation. [Closed curved BooleanSplit](smlib-boolean-split.md)
+existing selection, DeleteInput and one-step history logic. [Closed curved BooleanSplit](smlib-boolean-split.md)
 also has a native path, as do [circular edge fillets](fillet-edge.md). Offsets
 remain further work.
 
@@ -76,9 +75,9 @@ remain further work.
 
 ```sh
 GIT_LFS_SKIP_SMUDGE=1 git submodule update --init third_party/usd-brep
-CMAKE_BUILD_PARALLEL_LEVEL=10 cargo run --release --features native-smlib
-cargo test -p viboceros-command --release --features native-smlib
-cargo run -p viboceros-command --release --features native-smlib \
+CMAKE_BUILD_PARALLEL_LEVEL=10 cargo run --release
+cargo test -p viboceros-command --release
+cargo run -p viboceros-command --release \
   --example curved_sets -- /tmp/viboceros-curved-sets
 ```
 

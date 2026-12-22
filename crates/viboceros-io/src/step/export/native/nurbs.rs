@@ -88,8 +88,8 @@ enum Model {
 
 /// Writes native edges, surfaces, and UV trims as editable STEP shells.
 /// Singular trims use constant spline supports and exact UV curves. Convex
-/// planar solids retain their certified outer/void structure. With `native-smlib`,
-/// closed multi-shell inputs use kernel-classified material regions; unsupported
+/// planar solids retain their certified outer/void structure.
+/// Closed multi-shell inputs use kernel-classified material regions; unsupported
 /// shell configurations fail. Other shells remain surface models.
 pub fn write_step_nurbs_breps<'a, W: Write>(
     writer: W,

@@ -18,7 +18,7 @@ and public [Brep.CreateEdgeSurface API](https://developer.rhino3d.com/api/rhinoc
 
 ## Construction
 
-Linux `native-smlib` builds use usd-brep's existing ruled and Coons producers,
+Linux builds use usd-brep's existing ruled and Coons producers,
 degree/knot synchronization, endpoint-weight normalization, degree elevation
 and face construction. Only the shared boundary-order policy remains in the
 command adapter. See [native qualification](smlib-edge-surfaces.md). The

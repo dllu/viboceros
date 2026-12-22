@@ -78,7 +78,7 @@ checks. Leak detection is disabled. The existing producer's conditioning,
 resource and general-performance limitations continue to apply.
 
 ```sh
-cargo test --release -p viboceros-smlib --features native --test surface_fillet_picks
-cargo test --release -p viboceros-oracle --features native-smlib --lib surface_fillet
+cargo test --release -p viboceros-smlib --test surface_fillet_picks
+cargo test --release -p viboceros-oracle --lib surface_fillet
 python3 -m unittest tools.rhino_oracle.test_surface_fillet_probe
 ```

@@ -43,7 +43,7 @@ described in [Open CASCADE's shape-healing documentation](https://github.com/Ope
 
 ```sh
 GIT_LFS_SKIP_SMUDGE=1 git submodule update --init third_party/usd-brep
-CMAKE_BUILD_PARALLEL_LEVEL=10 cargo run -p viboceros-smlib --features native \
+CMAKE_BUILD_PARALLEL_LEVEL=10 cargo run -p viboceros-smlib \
   --example export_breps --release -- /tmp/viboceros-smlib-breps
 ```
 
@@ -76,5 +76,5 @@ and spherical pockets now round trip as editable STEP B-reps and import as valid
 Rhino solids. Curved enclosed cavities still require 3DM to retain their void
 relationship: STEP emits their shells separately. Other imported periodic topology, vertex-only loops,
 non-manifold boundaries, native classes requiring approximation, scale extremes,
-remain further work. [Rust-to-SMLib import](smlib-import.md) and optional curved
-Boolean commands are available with the `native-smlib` feature.
+remain further work. [Rust-to-SMLib import](smlib-import.md) and curved
+Boolean commands are available in all builds.

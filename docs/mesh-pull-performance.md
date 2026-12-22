@@ -36,7 +36,7 @@ Build each revision with the same release feature set, retaining the baseline
 executable before rebuilding, then measure either binary:
 
 ```sh
-cargo build --release -p viboceros-oracle --features native-smlib
+cargo build --release -p viboceros-oracle
 python3 -m tools.rhino_oracle.mesh_pull_performance \
   --binary target/release/viboceros-oracle --repeats 3 --output /tmp/mesh-pull.json
 python3 -m unittest tools.rhino_oracle.test_mesh_pull_performance

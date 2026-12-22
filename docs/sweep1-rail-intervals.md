@@ -31,5 +31,5 @@ and direction choices still differ from some Rhino captures.
 
 ```sh
 cargo test -p viboceros-geometry --test sweep_knot_continuity --test sweep_anchoring --frozen
-cargo test -p viboceros-command --test sweep_knot_continuity --features native-smlib --frozen
+cargo test -p viboceros-command --test sweep_knot_continuity --frozen
 ```

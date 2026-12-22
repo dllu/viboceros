@@ -68,8 +68,8 @@ modeling topology, tiny-chart native solvers and Rhino performance parity are
 not established by these tests.
 
 ```sh
-cargo test -p viboceros-smlib --features native --test pole_transfer -- --nocapture
-cargo test -p viboceros-smlib --features native --lib brep::poles::tests
+cargo test -p viboceros-smlib --test pole_transfer -- --nocapture
+cargo test -p viboceros-smlib --lib brep::poles::tests
 # In the CMake build directory printed by Cargo's native build:
 cmake --build BUILD_DIR --target viboceros_smlib_copy_basis_probe viboceros_smlib_copy_basis_baseline -j 10
 BUILD_DIR/viboceros_smlib_copy_basis_baseline

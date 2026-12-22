@@ -1,6 +1,6 @@
 # Native Connect, Fillet and Chamfer preparation
 
-Linux `native-smlib` builds reuse the
+Linux builds reuse the
 [native boundary-extension producers](smlib-boundary-extension.md) to prepare
 smooth NURBS ends for `Connect`, `Fillet` and `Chamfer`. The shared curve-pair
 policy delegates extrapolation and interval extraction through
@@ -56,9 +56,9 @@ geometry, metadata, history and UI workflows in both builds. Whole-model compati
 native Rhino remain further work.
 
 ```sh
-cargo test --release -p viboceros-smlib --features native --test curve_connections
+cargo test --release -p viboceros-smlib --test curve_connections
 cargo test --release -p viboceros-geometry --lib curve_connect_pair
 cargo test --release -p viboceros-command -p viboceros-oracle \
-  --features viboceros-command/native-smlib,viboceros-oracle/native-smlib fillet
+  fillet
 python3 -m tools.numerics.compare_native_curve_connections /tmp/connections.json
 ```

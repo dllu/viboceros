@@ -1,5 +1,4 @@
 """Run G2 averaging and affected headless regression groups separately."""
-from . import check_surface_match as runner
 from .check_surface_average import commands as previous
 from .surface_average_curvature_evidence import PROOF
 
@@ -10,5 +9,10 @@ def commands():
         yield name,command
 
 
-if __name__=='__main__':
-    runner.PROOF=PROOF;runner.commands=commands;runner.main()
+def main():
+    from .run_checks import run_checks
+    run_checks(PROOF, commands())
+
+
+if __name__ == "__main__":
+    main()

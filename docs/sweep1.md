@@ -6,7 +6,7 @@
 and a command adapter. Rhino compatibility is still in progress;
 [validation and remaining gaps](sweep1/validation.md) distinguish complete-image
 proofs, sampled comparisons, and known differences.
-Linux `native-smlib` builds use [native section matching](smlib-section-bases.md)
+Linux builds use [native section matching](smlib-section-bases.md)
 for clamping, exact degree elevation and knot refinement.
 [Rail and section interpolation](smlib-sweep-interpolation.md) also reuse native
 clamping, insertion, curve fitting and homogeneous banded solves. Frame transport,

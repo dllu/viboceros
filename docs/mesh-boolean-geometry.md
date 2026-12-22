@@ -34,7 +34,7 @@ Command selection, object attributes and history have a separate qualification.
 Curved-surface tessellation and extreme numerical scales remain unqualified.
 
 ```sh
-cargo test -p viboceros-smlib --features native --test mesh_boolean -- --nocapture --test-threads=1 > /tmp/mesh-boolean.log 2>&1
+cargo test -p viboceros-smlib --test mesh_boolean -- --nocapture --test-threads=1 > /tmp/mesh-boolean.log 2>&1
 python3 -m tools.rhino_oracle.report_mesh_boolean /tmp/mesh-boolean.log
 python3 -m unittest tools.rhino_oracle.test_mesh_boolean
 ```

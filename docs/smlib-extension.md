@@ -1,6 +1,6 @@
 # Native curve and surface extension
 
-Linux `native-smlib` builds use usd-brep's `N_CrvExtendByParamDist` with
+Linux builds use usd-brep's `N_CrvExtendByParamDist` with
 `NL_CMAX` for exact end-span extrapolation in `Extend` and `ExtendSrf`.
 The adapter imports the complete source definition, clamps only an endpoint
 being extended when needed, and exports the original degree and parameter
@@ -69,9 +69,9 @@ All 60 cases pass, with maximum numeric difference `2.84e-14`. The native suite,
 tests and native/portable Clippy checks also pass.
 
 ```sh
-cargo test --release -p viboceros-smlib --features native --test curve_extension --test surface_extension
+cargo test --release -p viboceros-smlib --test curve_extension --test surface_extension
 cargo test --release -p viboceros-command -p viboceros-oracle \
-  --features viboceros-command/native-smlib,viboceros-oracle/native-smlib extend
+  extend
 tools/rhino_oracle/run_headless.sh exec python3 -m tools.numerics.compare_native_extensions \
   /tmp/extensions.json --capture-rhino --timeout 900
 python3 -m tools.numerics.compare_native_extensions /tmp/extensions-replay.json

@@ -40,7 +40,7 @@ implementation, regression tests and immutable native evidence.
 ```sh
 cargo test -p viboceros-geometry --test extrusion
 cargo test -p viboceros-oracle --test short_span_extrusions
-cargo test -p viboceros-oracle --features native-smlib --lib curve_extrusion_replay_tests
+cargo test -p viboceros-oracle --lib curve_extrusion_replay_tests
 cargo test -p viboceros short_span_extrusions
 python3 -m unittest tools.rhino_oracle.test_short_span_extrusions
 ```

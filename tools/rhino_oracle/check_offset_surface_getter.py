@@ -19,8 +19,11 @@ def commands():
     yield 'subd-ui-native',['cargo','test','--bin','viboceros','--features','native-smlib','subd_primitives','--','--nocapture']
     yield 'python-subd',['python3','-m','unittest','tools.rhino_oracle.test_subd_box','tools.rhino_oracle.test_subd_plane']
 
-def main():
-    from . import check_blend_curve_empty as runner
-    runner.PROOF=PROOF;runner.commands=commands;runner.main()
 
-if __name__=='__main__':main()
+def main():
+    from .run_checks import run_checks
+    run_checks(PROOF, commands())
+
+
+if __name__ == "__main__":
+    main()

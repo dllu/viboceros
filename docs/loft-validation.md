@@ -37,10 +37,10 @@ on 2026-11-02 reproduces all 32 stored model states within `1e-12`.
 cargo test -p viboceros-command --lib loft::tests
 cargo test -p viboceros-geometry --lib brep::loft
 cargo test -p viboceros-geometry --test loft_orientation_native
-cargo test -p viboceros --features native-smlib app::tests::loft_options
+cargo test -p viboceros app::tests::loft_options
 cargo test -p viboceros-oracle --test loft_splitting_native
-cargo test -p viboceros-oracle --features native-smlib --test loft_splitting_native
-cargo test -p viboceros --features native-smlib app::tests::loft_splitting_native
+cargo test -p viboceros-oracle --test loft_splitting_native
+cargo test -p viboceros app::tests::loft_splitting_native
 ```
 
 The wider 276-case exploratory command replay remains incomplete: 185 full

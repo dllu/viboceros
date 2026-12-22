@@ -1,6 +1,6 @@
 # Native Loft interpolation
 
-Linux `native-smlib` builds now use usd-brep for Loft's homogeneous interpolation
+Linux builds use usd-brep for Loft's homogeneous interpolation
 as well as its common section basis. Normal, Tight and Uniform share native basis
 evaluation and one native factorization across all control rows. Open systems
 retain their two automatic control-handle constraints; closed systems fold the
@@ -11,8 +11,7 @@ Straight retain direct control assembly and never enter the solver.
 row-major homogeneous targets. The geometry layer retains section spacing,
 endpoint-weight normalization, local origins, common weight scale, constant
 homogeneous channels, exact open endpoints, periodic repetition, estimated final
-domains and command topology. Portable builds use the same targets with faer's
-solver. The caller callback's output length is checked before projection.
+domains and command topology. The caller callback's output length is checked before projection.
 
 The native adapter uses `N_BasisDerivs` at derivative order zero: unlike
 `N_BasisEval`, it computes the actual unclamped periodic endpoint basis rather
@@ -64,7 +63,7 @@ limited by the Wine licensing startup recorded in
 
 ```sh
 CMAKE_BUILD_PARALLEL_LEVEL=10 cargo test --release -p viboceros-smlib \
-  --features native --test loft_basis
+  --test loft_basis
 cmake --build /tmp/viboceros-usd-brep-build \
   --target viboceros_usd_brep_loft_solver_probe -j 10
 /tmp/viboceros-usd-brep-build/viboceros_usd_brep_loft_solver_probe

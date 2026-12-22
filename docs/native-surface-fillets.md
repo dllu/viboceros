@@ -100,7 +100,7 @@ extension behavior and general performance remain unqualified. Upstream
 this ARM bridge builds the actual SMLib and SM_API libraries.
 
 ```sh
-cargo test --release -p viboceros-smlib --features native --test surface_fillets
-cargo test --release -p viboceros-oracle --features native-smlib surface_fillet
+cargo test --release -p viboceros-smlib --test surface_fillets
+cargo test --release -p viboceros-oracle surface_fillet
 python3 -m unittest tools.rhino_oracle.test_surface_fillet_probe
 ```

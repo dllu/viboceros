@@ -55,6 +55,6 @@ results and declined source-correspondence bounds separate from basis matches.
 ```sh
 cargo test -p viboceros-geometry --lib surface_fit::tests
 cargo test -p viboceros-oracle --test surface_fit_basis_native
-cargo test -p viboceros-oracle --features native-smlib --test surface_fit_basis_native
+cargo test -p viboceros-oracle --test surface_fit_basis_native
 python3 -m unittest tools.rhino_oracle.test_surface_fit
 ```

@@ -1,6 +1,6 @@
 # Native boundary-target Extend
 
-Linux `native-smlib` builds use the shared native extension adapter when
+Linux builds use the shared native extension adapter when
 `Extend` stops at selected curves, surfaces or trimmed B-reps. Nearest-hit
 ordering, endpoint picking, natural line/arc classification and the three
 joining policies remain shared geometry policy. A dedicated
@@ -86,9 +86,9 @@ worktree; the [baseline comparison](smlib-boundary-extension-join-baseline.json)
 retains both outcomes. The expected observations and that Join test are unchanged.
 
 ```sh
-cargo test --release -p viboceros-smlib --features native --test boundary_extension
+cargo test --release -p viboceros-smlib --test boundary_extension
 cargo test --release -p viboceros-command -p viboceros-oracle -p viboceros-geometry \
-  --features viboceros-command/native-smlib,viboceros-oracle/native-smlib boundary
+  boundary
 python3 -m tools.numerics.compare_native_extensions /tmp/boundary-extensions.json \
   --portable-baseline /path/to/portable-response.json --include-boundaries
 ```

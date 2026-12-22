@@ -1,6 +1,6 @@
 # Native closed-curve seams
 
-Linux builds with `native-smlib` use usd-brep for the refinement or segment
+Linux builds use usd-brep for the refinement or segment
 extraction needed by CrvSeam, closed numeric/midpoint SubCrv preparation, and
 cutting Split/Trim. Analytic leaves retain their types; partial NURBS leaves in
 polycurves use the shared native extractor.
@@ -56,5 +56,5 @@ documented separately.
 
 ```sh
 CMAKE_BUILD_PARALLEL_LEVEL=10 cargo test --release -p viboceros-smlib \
-  --features native --test curve_seams
+  --test curve_seams
 ```

@@ -46,7 +46,7 @@ records the subsequent partitioning improvement.
 
 ```sh
 cargo test -p viboceros-geometry --test loft_rebuild_native
-cargo test -p viboceros-smlib --features native --test loft_rebuild_native
+cargo test -p viboceros-smlib --test loft_rebuild_native
 cargo test -p viboceros-oracle --test loft_rebuild_native
 # Retained strict numerical and full command diagnostics:
 cargo test -p viboceros-oracle --test loft_rebuild_native -- --ignored

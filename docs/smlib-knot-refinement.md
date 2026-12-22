@@ -1,6 +1,6 @@
 # Native knot refinement
 
-Linux `native-smlib` builds now delegate InsertKnot's curve and tensor-surface
+Linux builds delegate InsertKnot's curve and tensor-surface
 refinement to usd-brep's existing NLib operations. Command parsing, target
 multiplicity, U/V/Both direction, symmetry, object conversion, metadata and
 atomic history follow the existing command flow. Native builds exclude the
@@ -63,9 +63,9 @@ interior discontinuity cases remain further qualification work.
 
 ```sh
 CMAKE_BUILD_PARALLEL_LEVEL=10 cargo test --release -p viboceros-smlib \
-  --features native --test knot_refinement
+  --test knot_refinement
 CMAKE_BUILD_PARALLEL_LEVEL=10 cargo test --release -p viboceros-command \
-  --features native-smlib insert_knot
+  insert_knot
 ```
 
 Both live captures ran on isolated displays with private profile

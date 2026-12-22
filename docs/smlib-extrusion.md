@@ -1,9 +1,9 @@
 # Native curve extrusion
 
-Linux builds with `--features native-smlib` now use usd-brep for ExtrudeCrv's
+Linux builds use usd-brep for ExtrudeCrv's
 geometric construction. The command's parser and document policy live in the
 separate `extrude_curve` module. Native builds exclude the previous direct Rust
-extrusion constructors from this command; other builds retain them.
+extrusion constructors from this command.
 
 Sheets use `SmApiCreateExtrude`, with the existing native NLib transpose and
 `Reparameterize` operations to retain profile U and physical-distance V.
@@ -58,9 +58,9 @@ formatting checks passed.
 
 ```sh
 CMAKE_BUILD_PARALLEL_LEVEL=10 cargo test --release -p viboceros-smlib \
-  --features native --test extrusion
+  --test extrusion
 CMAKE_BUILD_PARALLEL_LEVEL=10 cargo test --release -p viboceros-command \
-  --features native-smlib extrude_curve
+  extrude_curve
 tools/rhino_oracle/run_headless.sh rhino \
   tools/rhino_oracle/fixtures/curve_native_extrusion.json --timeout 360 \
   --scheme VibocerosOracleUsdExtrude20261011 \

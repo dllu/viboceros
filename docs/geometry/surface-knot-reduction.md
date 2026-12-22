@@ -54,6 +54,6 @@ the 119-case averaging regression. SDK range semantics are documented in the
 ```sh
 cargo test -p viboceros-geometry --lib knot_reduction
 cargo test -p viboceros-oracle --test surface_knot_reduction_native
-cargo test -p viboceros-oracle --features native-smlib --test surface_knot_reduction_native
+cargo test -p viboceros-oracle --test surface_knot_reduction_native
 python3 -m tools.rhino_oracle.report_surface_knot_reduction
 ```

@@ -1,6 +1,6 @@
 # Native two-object Boolean choices
 
-Linux builds with `--features native-smlib` prepare closed Boolean2Objects
+Linux builds prepare closed Boolean2Objects
 operands directly in usd-brep. Open planar inputs retain the existing exact
 sheet arrangement. Native geometry failures propagate before preview or model
 changes; a closed native failure does not start a second geometry implementation.

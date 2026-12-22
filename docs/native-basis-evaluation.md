@@ -66,5 +66,5 @@ performance result is claimed. Upstream USD, Python binding, OCCT, GUI and
 `repo.sh`/`prog_test` harnesses were not run.
 
 ```sh
-cargo test -p viboceros-smlib --features native --test basis_evaluation
+cargo test -p viboceros-smlib --test basis_evaluation
 ```

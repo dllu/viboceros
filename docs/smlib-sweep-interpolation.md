@@ -1,6 +1,6 @@
 # Native Sweep1 and Pipe interpolation
 
-Linux `native-smlib` builds now delegate rail clamping, section-station knot
+Linux builds delegate rail clamping, section-station knot
 insertion, adaptive curve fitting and homogeneous section solving to usd-brep
 for Sweep1 and Pipe. The native surface producers are `sweep_surface` and
 `fit_sweep_model_surface`. Existing native common-section matching remains in
@@ -62,5 +62,5 @@ See the [limitations ledger](usd-brep-limitations.md).
 
 ```sh
 CMAKE_BUILD_PARALLEL_LEVEL=10 cargo test --release -p viboceros-smlib \
-  --features native --test sweep_interpolation --test section_sweep --test curve_fit
+  --test sweep_interpolation --test section_sweep --test curve_fit
 ```

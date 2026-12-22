@@ -1,6 +1,6 @@
 # Native surface Rebuild
 
-Linux `native-smlib` builds use usd-brep for surface Rebuild commands, readonly
+Linux builds use usd-brep for surface Rebuild commands, readonly
 previews and the `surface_rebuild_geometry` oracle. The bridge exports
 `rebuild_surface`. The shared geometry callback
 `try_rebuild_nurbs_surface_with_operations` retains midpoint-isocurve arc-length
@@ -18,8 +18,7 @@ columns keep the existing cycle ordering and restore the original control order.
 Exact span and normalized residual checks apply to each channel.
 
 Native commands no longer build dense tensor basis matrices or use the faer
-interpolation solver. Portable builds retain that producer through the same
-preparation and result policy. Sampling the original surface and measuring
+interpolation solver. Sampling the original surface and measuring
 isocurve arc length still use the shared geometry layer.
 
 Exactly constant target channels are retained after each tensor pass. Partition
@@ -71,5 +70,5 @@ remain unavailable pending the Wine licensing startup recorded in
 
 ```sh
 CMAKE_BUILD_PARALLEL_LEVEL=10 cargo test --release -p viboceros-smlib \
-  --features native --test surface_rebuild --test curve_rebuild --test loft_basis
+  --test surface_rebuild --test curve_rebuild --test loft_basis
 ```

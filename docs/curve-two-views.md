@@ -57,7 +57,7 @@ reusable preparation exposed through `PreparedCurveClosest`.
 cargo test -p viboceros-geometry --lib curve_two_views
 cargo test -p viboceros-command --lib curve_two_views
 cargo test -p viboceros-oracle --test curve_two_views_audit -- --nocapture
-cargo test -p viboceros-oracle --features native-smlib --test curve_two_views -- --nocapture
+cargo test -p viboceros-oracle --test curve_two_views -- --nocapture
 python3 -m unittest tools.rhino_oracle.test_curve_two_views
 ```
 

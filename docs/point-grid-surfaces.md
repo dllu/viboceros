@@ -46,7 +46,7 @@ stations for each parameter interval. Open directions use those cumulative
 parameters as interpolation sites, with degree-wise averaged interior knots.
 Degrees one through eleven are supported, including mixed degrees.
 
-Linux `native-smlib` builds use [usd-brep basis and matrix routines](smlib-point-grid.md),
+Linux builds use [usd-brep basis and matrix routines](smlib-point-grid.md),
 with banded LU for open directions, guarded cyclic bands for larger closed
 directions, and full partial-pivot LU for small or failed closed band jobs.
 Portable builds use `point_grid/basis` and faer full-pivot LU. Both backends

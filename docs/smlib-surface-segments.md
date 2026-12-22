@@ -1,6 +1,6 @@
 # Native surface splitting and trimming
 
-Linux `native-smlib` builds route isocurve Split, rectangular visible-face
+Linux builds route isocurve Split, rectangular visible-face
 preparation, separate ExtendSrf output and round Pipe caps through the shared
 usd-brep directional extractor introduced for surface seams. The native adapter
 exports `trim_surface_direction`, `trim_surface` and `split_surface`.
@@ -70,7 +70,7 @@ kernel speedups.
 
 ```sh
 CMAKE_BUILD_PARALLEL_LEVEL=10 cargo test --release -p viboceros-smlib \
-  --features native --test surface_segments
+  --test surface_segments
 tools/rhino_oracle/run_headless.sh rhino \
   tools/rhino_oracle/fixtures/surface_trim_geometry.json \
   --scheme VibocerosOracleSmlibBridgeFinal20261010 --timeout 240 \

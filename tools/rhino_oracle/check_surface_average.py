@@ -1,5 +1,4 @@
 """Check paired averaging, command history and affected regressions headlessly."""
-from . import check_surface_match as runner
 from .check_surface_match_domain import commands as regressions
 from .surface_average_evidence import ROOT,PROOF
 
@@ -15,5 +14,10 @@ def commands():
         yield name,command
 
 
-if __name__=='__main__':
-    runner.PROOF=PROOF;runner.commands=commands;runner.main()
+def main():
+    from .run_checks import run_checks
+    run_checks(PROOF, commands())
+
+
+if __name__ == "__main__":
+    main()

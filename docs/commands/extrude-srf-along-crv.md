@@ -87,7 +87,7 @@ returns a single B-rep with three faces and the same overall bounds.
 See [Rhino's command reference](https://docs.mcneel.com/rhino/8/help/en-us/commands/extrudesrfalongcrv.htm).
 
 ```sh
-cargo test -p viboceros-smlib --features native --test surface_path_extrusion
+cargo test -p viboceros-smlib --test surface_path_extrusion
 cargo test -p viboceros-command -p viboceros extrude_surface_path
 python3 -m tools.rhino_oracle viboceros tools/rhino_oracle/fixtures/surface_path_extrusion.json
 ```

@@ -47,6 +47,6 @@ and candidate logs, exact source hashes and completed regression results.
 
 ```sh
 cargo test -p viboceros-geometry --test planar_boolean_scale -- --nocapture
-cargo test --release -p viboceros-geometry -p viboceros-command --features viboceros-command/native-smlib
+cargo test --release -p viboceros-geometry -p viboceros-command
 cargo test --release --bin viboceros planar_boolean
 ```

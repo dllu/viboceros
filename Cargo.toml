@@ -78,10 +78,6 @@ tempfile = "3.27.0"
 flate2.workspace = true
 viboceros-oracle = { path = "crates/viboceros-oracle" }
 
-[features]
-# Compatibility for existing build commands. USD BRep is always linked.
-native-smlib = []
-
 [profile.release]
 lto = "thin"
 codegen-units = 1

@@ -8,8 +8,8 @@ keeps an original guide snapshot, a private directed portion, and a cursor curve
 only accepted object placements enter its shared history group.
 
 The command and preview reuse `curve_segments::directed`, the existing SubCrv
-length/direction helpers, and the snapshot-based subcurve preview cache. With
-`native-smlib`, NURBS trimming uses usd-brep through the existing bridge. A point
+length/direction helpers, and the snapshot-based subcurve preview cache.
+NURBS trimming uses usd-brep through the existing bridge. A point
 interval can reverse an open guide, while numeric shortening retains its source
 orientation. Closed decreasing intervals wrap across the original seam.
 
@@ -58,7 +58,7 @@ with the expanded fixture rather than additional qualification cases.
 cargo test -p viboceros --bin viboceros orient_curve
 cargo test -p viboceros --bin viboceros subcurve
 cargo test -p viboceros-command -p viboceros-oracle --lib orient_on_curve
-cargo test -p viboceros-oracle --features native-smlib --lib orient_on_curve
+cargo test -p viboceros-oracle --lib orient_on_curve
 python3 -m unittest tools.rhino_oracle.test_orient_on_curve
 ```
 
