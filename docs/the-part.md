@@ -2,7 +2,7 @@
 
 [Build Viboceros](../README.md#build-and-run), then run these commands from
 the checkout. The [Python example](../examples/the_part.py) uses the regular
-modeling commands in an empty document. The four builds below need only the
+modeling commands in an empty document. The builds below need only the
 local SDK.
 
 ```sh
@@ -10,6 +10,7 @@ python3 -m examples.the_part cage cage.3dm --full
 python3 -m examples.the_part band flange.3dm --full
 python3 -m examples.the_part shoulder shoulder.3dm
 python3 -m examples.the_part housing housing.3dm
+python3 -m examples.ribbed_housing ribbed.3dm
 ```
 
 Omit `--full` on the cage or flange to make a single 45° or 60° sector.
@@ -25,14 +26,18 @@ tolerance is 0.00002 mm.
 | Flange | 298 | 978 | Round one sharp pitch at R6, join the root arcs and round their junctions at R5. Array eighteen pitches. Extrude the planar annulus with `SplitAtTangents=Yes`. Fillet four radial edges of a wedge cutter at R3, cut the windows and drill through their edges. |
 | Shoulder | 124 | 359 | Turn the meridian and use `FilletEdge` on two circular rims at R6 and R3. Cut fifteen R2 pilot bores through the cone and twelve drafted R3 windows through the skirt. |
 | Housing | 879 | 2,656 | Extend the machined shoulder up through the cage and union it with the flange. Subtract all 102 remaining patterned tools in one ordered `BooleanDifference`. |
+| [Ribbed housing](../examples/ribbed_housing.py) | 1,156 | 3,418 | Turn the R32.5 fin profiles through 1.04° with `SplitAtTangents=Yes`. Cap and array four fins six times. Turn the six inclined and six radial bearing seats, round the inclined necks at R3 and drill each seat along its own axis. |
 
 The recess radius uses the full depth of the cut. Rounding the untrimmed tool
 avoids a zero-width face in the stock. The archived Rhino 8 comparison also
 rejected a post-cut R3 fillet on this feature.
 
-The housing uses simplified stock. It omits the helical bore, gussets, fins,
-inclined bosses, engraving and secondary blends. The checks cover topology
-and replay. They do not certify dimensional parity with the complete assembly.
+The ribbed example keeps the radial fin boundaries on the seating plane with
+`BooleanUnion MergeCoplanarFaces=No`. Merging this plane can leave an interior
+seam that OpenNURBS rejects. Both housings still use simplified stock and omit
+the helical bore, inner gussets, engraving and secondary blends. The checks
+cover topology and replay. They do not certify dimensional parity with the
+complete assembly.
 
 ## Flange with a measured bore
 
