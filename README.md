@@ -20,12 +20,13 @@ GIT_LFS_SKIP_SMUDGE=1 git submodule update --init third_party/opennurbs third_pa
 cargo run --release
 ```
 
-All builds link usd-brep. Set `CMAKE_BUILD_PARALLEL_LEVEL` to limit native build
-jobs if needed. wgpu uses Vulkan when available.
+All builds link usd-brep. For a serial build on a shared machine, run
+`CMAKE_BUILD_PARALLEL_LEVEL=1 cargo build --release -j1`. wgpu uses Vulkan when available.
 
 ## Documentation
 
 [Headless Python modeling](docs/python.md) covers scripting commands, selecting
-geometry, exchanging files, and capturing shaded views.
+geometry, exchanging files, and capturing shaded views. [The Part](docs/the-part.md)
+walks through a housing built from sketches, rounds and patterned cuts.
 
 [Documentation](docs/README.md) covers usage, commands, architecture, and testing.

@@ -49,6 +49,34 @@ pub(super) fn crossings(
             continue;
         };
         let edge = &source.edges[edge_index];
+        // A natural isoparametric rim and its spatial edge can share
+        // the surface knot verbatim (negated on a reversed sweep). Avoid
+        // losing it to a pair of fractional parameter conversions.
+        if let Some([a, b]) = certificate::linear_endpoints(&lift(&trim.curve)?) {
+            let (a, b) = (a.to_array(), b.to_array());
+            let mut ends = [a[axis], b[axis]];
+            if trim.reversed_3d {
+                ends.reverse();
+            }
+            let sign = if ends[0] < ends[1] { 1. } else { -1. };
+            let parameter = sign * cut;
+            if a[1 - axis] == b[1 - axis]
+                && (ends[0] * sign..=ends[1] * sign) == edge.curve.domain()
+                && edge
+                    .curve
+                    .knots()
+                    .binary_search_by(|k| k.total_cmp(&parameter))
+                    .is_ok()
+            {
+                let mut uv = [a[0], a[1]];
+                uv[axis] = cut;
+                let target = face.surface.evaluate(uv[0], uv[1])?;
+                if edge.curve.evaluate(parameter)?.distance_to(target)? <= tolerance.absolute() {
+                    splits.entry(edge_index).or_default().push(parameter);
+                    continue;
+                }
+            }
+        }
         let domain = trim.curve.domain();
         for t in crossing_parameters(&local.curve, axis, local_cut, budget)? {
             let uv = local.curve.evaluate(t)?;
@@ -174,6 +202,9 @@ pub(super) fn certify(
     source: &Brep,
     output: &mut Brep,
     splits: &[(usize, Vec<Real>)],
+    face: usize,
+    axis: usize,
+    cut: Real,
     budget: &mut Budget,
 ) -> Result<(), GeometryError> {
     // Edge subdivision retains each first slot and appends the remaining
@@ -223,7 +254,7 @@ pub(super) fn certify(
         pieces.sort_by(|a, b| a.domain().start().total_cmp(b.domain().start()));
         exact_partition(&pieces, &source.edges[old].curve, budget)?;
     }
-    for (old_face, new_face) in source.faces.iter().zip(&mut output.faces) {
+    for (index, (old_face, new_face)) in source.faces.iter().zip(&mut output.faces).enumerate() {
         for (old_ring, new_ring) in old_face.loops.iter().zip(&mut new_face.loops) {
             let mut next = 0;
             for old in &old_ring.trims {
@@ -239,7 +270,18 @@ pub(super) fn certify(
                     }
                 } else {
                     let original = lift(&old.curve)?;
-                    if certificate::linear_endpoints(&original).is_some() {
+                    if let Some([a, b]) = certificate::linear_endpoints(&original) {
+                        // A straight axis-aligned rim has one exact crossing.
+                        // Mapping through the reversed spatial edge and back can
+                        // round this joint to the wrong side of the knot. Propose
+                        // the knot itself and prove the resulting loci below.
+                        let a = a.to_array();
+                        let b = b.to_array();
+                        let exact_crossing = index == face
+                            && count == 2
+                            && a[1 - axis] == b[1 - axis]
+                            && a[axis].min(b[axis]) < cut
+                            && cut < a[axis].max(b[axis]);
                         for piece in pieces.iter_mut() {
                             // Floating de Casteljau subdivision and direct
                             // evaluation can round a line endpoint differently.
@@ -249,10 +291,18 @@ pub(super) fn certify(
                             let mut controls = piece.curve.control_points().to_vec();
                             let last = controls.len() - 1;
                             for (slot, t) in [(0, *domain.start()), (last, *domain.end())] {
-                                controls[slot] = WeightedPoint2::try_new(
-                                    old.curve.evaluate(t)?,
-                                    controls[slot].weight(),
-                                )?;
+                                let point = if exact_crossing
+                                    && *old.curve.domain().start() < t
+                                    && t < *old.curve.domain().end()
+                                {
+                                    let mut uv = [a[0], a[1]];
+                                    uv[axis] = cut;
+                                    Point2::try_new(uv[0], uv[1])?
+                                } else {
+                                    old.curve.evaluate(t)?
+                                };
+                                controls[slot] =
+                                    WeightedPoint2::try_new(point, controls[slot].weight())?;
                             }
                             piece.curve = NurbsCurve2::try_new_rational(
                                 piece.curve.degree(),

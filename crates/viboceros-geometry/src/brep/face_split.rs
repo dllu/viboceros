@@ -173,7 +173,7 @@ impl Brep {
         let patches = surface::split(&source.surface, axis, parameter, budget)?;
         let splits = curves::crossings(self, face, axis, parameter, tolerance, budget)?;
         let mut result = self.try_split_edges_at_parameters(&splits, tolerance)?;
-        curves::certify(self, &mut result, &splits, budget)?;
+        curves::certify(self, &mut result, &splits, face, axis, parameter, budget)?;
         singular::split(&mut result.faces[face], axis, parameter, budget)?;
         let Some(partitions) = rings::partition(
             &mut result,

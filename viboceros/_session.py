@@ -5,13 +5,15 @@ import os
 import shutil
 import subprocess
 from collections.abc import Mapping, Sequence
+from math import isfinite
 from pathlib import Path
 from threading import Event, Lock, Timer
 from typing import Any, Literal
+from uuid import UUID
 
 from ._surfaces import Domain, NurbsSurface, RGB, SurfaceJet, SurfacePatch, SurfaceSample, TrimCurve, UV
 from ._types import (
-    Camera, CommandArgument, CommandError, CommandResult, Component, Grip, Object, ObjectLike, Selection,
+    ENTER, ESCAPE, Camera, CommandArgument, CommandError, CommandResult, Component, Grip, Object, ObjectLike, Selection,
     SessionError, Step, View, Viewport, Widget, XYZ, command_token, encode_step, object_id,
 )
 
@@ -217,6 +219,39 @@ class Session:
     def select_components(self, *components: Component) -> Selection:
         """Preselect specific components for a modeling command."""
         return Selection._read(self._request("select_components", components=[c._ref() for c in components]))
+
+    def fillet_edges(
+        self, radius: float, *edges: Component, corner: Literal["Automatic", "Ball"] = "Automatic",
+    ) -> CommandResult:
+        """Round current B-rep edge references in one FilletEdge transaction."""
+        if not edges or any(edge.kind != "brep_edge" for edge in edges):
+            raise ValueError("provide one or more B-rep edges")
+        if isinstance(radius, bool) or not isfinite(radius) or radius <= 0:
+            raise ValueError("radius must be finite and positive")
+        if corner not in ("Automatic", "Ball"):
+            raise ValueError("corner must be Automatic or Ball")
+        # Component selection checks revisions before a stale index can
+        # silently address a different edge on a replaced body.
+        self.select_components(*edges)
+        try:
+            return self.run(f"FilletEdge Radius={command_token(radius)} Corner={corner}", ENTER)
+        except CommandError as error:
+            if error.result.pending:
+                self.run(ESCAPE)
+            raise
+
+    def boolean_difference(
+        self, target: ObjectLike, *cutters: ObjectLike, delete_input: bool = True,
+        delete_cutters: bool = True,
+    ) -> CommandResult:
+        """Subtract cutters in the given order, independent of prior selection."""
+        if not cutters:
+            raise ValueError("provide at least one cutter")
+        first, *second = [str(UUID(object_id(obj))) for obj in (target, *cutters)]
+        return self.command("BooleanDifference", select=[], options={
+            "FirstSet": first, "SecondSet": ",".join(second),
+            "DeleteInput": delete_input, "DeleteCutters": delete_cutters,
+        })
 
     def grips(self, obj: ObjectLike) -> tuple[Grip, ...]:
         """List active grips after PointsOn or EditPtOn."""

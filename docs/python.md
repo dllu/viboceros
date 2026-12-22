@@ -8,12 +8,12 @@ and put the built `viboceros` executable on `PATH` or set `VIBOCEROS_BIN` to its
 path. Use `Session(executable=...)` to select a specific executable.
 
 ```python
-from viboceros import ENTER, Pick, Session
+from viboceros import Session
 
 with Session() as model:
     body, = model.command("Box", (0, 0, 0), (38, 25, 0), 12).added
     tool, = model.command("Box", (25, 8, -2), (42, 17, -2), 16).added
-    cut = model.run("BooleanDifference", Pick(body), ENTER, Pick(tool), ENTER)
+    cut = model.boolean_difference(body, tool)
     part, = cut.added
     model.command("SetObjectName", "Housing", select=[part])
     model.select()
@@ -30,6 +30,12 @@ state. Use `run()` with any supported command line, one line per argument. The
 as command input. Use `run()` to give exact command syntax or answer getters.
 `commands()` reports the application's completion catalog. Sessions can also
 run the application's `ReadCommandFile` command.
+
+`fillet_edges(radius, *edges, corner="Automatic")` takes current B-rep edge
+components. Pass `corner="Ball"` to require spherical corners.
+`boolean_difference(body, *cutters)` uses the supplied order and ignores prior
+selection. Set `delete_input=False` or `delete_cutters=False` to keep sources.
+Each call makes one undoable edit. [The Part](the-part.md) uses both helpers.
 
 ## Getters and selection
 
