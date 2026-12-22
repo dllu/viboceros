@@ -244,10 +244,10 @@ void vb_validate_boundary_intersections(SmBrep &solid, double tolerance, bool al
         SmBoolean coincident=same_support(*first.face->GetSurface(),*second.face->GetSurface(),tolerance);
         // Tangent faces can turn a small normal error into a much larger
         // displacement along the support. Resolve adjacent intersections
-        // at fillet construction precision. Leave clipping and acceptance
-        // at the document and inherited topology tolerances.
+        // at least as precisely as in a default (1e-9) document.
+        // Keep clipping and acceptance at the model and inherited tolerances.
         const double accuracy = shared_edges.empty() ? tolerance*0.01
-                                                     : std::min(1.e-10, tolerance*0.01);
+                                                     : std::min(1.e-11, tolerance*0.01);
         check(first.face->FaceIntersect(*solid.GetContext(),second.face,accuracy,20.0,
               curves.values,nullptr,nullptr,&points,nullptr,nullptr,nullptr,nullptr,nullptr,&coincident),
               "check boundary face intersections");

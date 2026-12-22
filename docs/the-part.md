@@ -39,6 +39,24 @@ the helical bore, inner gussets, engraving and secondary blends. The checks
 cover topology and replay. They do not certify dimensional parity with the
 complete assembly.
 
+## Inner gussets
+
+The [gusset example](../examples/gussets.py) cuts and drills all fifteen webs
+in one `BooleanDifference`. Run `python3 -m examples.gussets gussets.3dm` or
+save the 24° clearance tool separately for design iterations.
+
+```sh
+python3 -m examples.gussets gusset-tool.3dm --tool-only
+python3 -m examples.gussets gussets.3dm --tool gusset-tool.3dm
+```
+
+Use `Revolve` and `Cap` for the clearance, then `FilletEdge` R6 at the throat.
+Subtract an extruded R8 nose profile. Round its three roots together with
+`FilletEdge` R3 and repeat the cutter with `ArrayPolar`. Put the stock seam at
+−30° on a pitch boundary. A seam inside a pitch can produce a zero-area
+loop between successive cuts. The reopened tool had 17 faces and 41 paired
+edges. The drilled shoulder had 206 faces and 502 paired edges.
+
 ## Flange with a measured bore
 
 The [optional cutter example](../examples/helical_bore.py) requires NumPy,

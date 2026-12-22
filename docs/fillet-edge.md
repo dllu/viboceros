@@ -16,7 +16,7 @@ The oversized all-edge box fixture exposed a second issue: native success and
 manifold topology alone accepted a geometrically interfering result that Rhino
 rejects. A spatial index selects candidate face pairs before and after
 filleting. For adjacent faces the kernel computes intersections at a precision
-of `min(1e-10, 0.01 * tolerance)` to resolve shallow contacts along a fillet.
+of `min(1e-11, 0.01 * tolerance)` to resolve shallow contacts along a fillet.
 Acceptance still uses the model and inherited topology tolerances. Kernel
 coincidence intervals must cover each intersection curve on shared trimmed
 edges. A short positive-weight spline also qualifies if its entire control hull

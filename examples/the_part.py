@@ -192,12 +192,17 @@ def lower_band(model, full, bore_cutter=None):
     return body
 
 
-def bell(model, top):
+def bell(model, top, *, web_stock=False, start=0, sweep=360):
     # The cone has a 45-degree generatrix. The R6 shoulder and R3 neck
     # run around different circular edges of the same turned blank.
+    if web_stock:
+        # Leave material around the pilots for the gusset cut.
+        interior = [(50, 54.6715728753), (75.757, 54.6715728753), (85, 45.4285728753)]
+    else:
+        interior = [(50, 80), (52, 78), (52, 54.6715728753), (75.756, 54.6715728753),
+                    (85, 45.4275728753)]
     body = turn(model, [(87.5, 25), (87.5, 50), (55, 82.5), (55, top), (50, top),
-                        (50, 80), (52, 78), (52, 54.6715728753), (75.756, 54.6715728753),
-                        (85, 45.4275728753), (85, 25)])
+                        *interior, (85, 25)], start, sweep)
     for radius, height in [(6, 50), (3, 82.5)]:
         rim, = [e for e in edges(model, body) if all(abs(p[2]-height) < 1e-7 for p in e.points)]
         model.fillet_edges(radius, rim)
