@@ -283,21 +283,30 @@ def main():
         parser.error("--bore-cutter requires band without --full")
     if args.bore_cutter and args.bore_cutter.resolve() == args.output.resolve():
         parser.error("choose a different output file for the cut stock")
-    with Session() as model:
+
+    def construct(model):
         tool = None
         if args.bore_cutter:
             model.open(args.bore_cutter)
             tool, = model.objects()
-        body = build(model, args.feature, args.full, bore_cutter=tool)
+        return build(model, args.feature, args.full, bore_cutter=tool)
+
+    save_checked(args.output, construct)
+
+
+def save_checked(output, construct):
+    """Build a single solid and compare topology in a fresh application process."""
+    with Session() as model:
+        body = construct(model)
         topology = check(model, body)
         model.select()
-        model.save(args.output)
+        model.save(output)
     with Session() as model:
-        model.open(args.output)
+        model.open(output)
         body, = model.objects()
         if check(model, body) != topology:
             raise RuntimeError("Topology changed on 3DM readback")
-        print(f"Checked {args.output} with {topology[0]} faces and {topology[1]} paired edges")
+        print(f"Checked {output} with {topology[0]} faces and {topology[1]} paired edges")
 
 
 if __name__ == "__main__":

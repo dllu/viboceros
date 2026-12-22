@@ -34,20 +34,25 @@ and replay. They do not certify dimensional parity with the complete assembly.
 
 ## Flange with a measured bore
 
-The optional cutter is a separate 3DM containing one closed solid, covering
-angles 0° to 60° and extending beyond both ends of the stock at Z0 and Z25.
-It is specific to the measured part and is not included in the repository.
+The [optional cutter example](../examples/helical_bore.py) requires NumPy,
+SciPy and the radial gauge table in the revision 5 foot directory. It reads
+only the dimensions from `bore_measurements.py`. No STEP file is required.
 
 ```sh
-python3 -m examples.the_part band foot.3dm --bore-cutter bore-cutter.3dm
+PYTHONPATH=../viboceros-thepart/revision5/foot python3 -m examples.helical_bore bore.3dm
+python3 -m examples.the_part band foot.3dm --bore-cutter bore.3dm
 ```
 
-This starts the scalloped stock at R73.8 and cuts two rounded slots, all
-three mounting bores and the helical profile. The measured sector test
-produced one 61-face body with 198 paired edges after readback.
+One spline wall covers −1° to 61°. Join it to two ruled radial sides, then
+use `Cap` for both ends. The resulting five-face tool extends past Z0 and Z25.
+The band starts with an R73.8 pilot bore. It takes two rounded slots, all
+three mounting drills and the helical cutter in one subtraction. The reopened
+sector had 55 faces and 174 paired edges.
 
-For the archived revision 5 foot sketch, combine the decimal grid and
-measured heights with `np.unique(np.round(heights, 12))` **before** cubic
-interpolation in `sector_bore.py`. Otherwise 0.6 and its neighboring binary
-float become distinct stations, folding the interpolated wall. The original
-sketch covers −31° to 31°. Rotate its cutter 30° about Z for the sector above.
+Use integer tenths for the height grid before combining it with the measured
+stations. The archived `sector_bore.py` produced separate heights for 0.6 and
+its neighboring binary float. Interpolating that tiny interval folded the
+wall. For that earlier five-panel sketch, deduplicate the heights with
+`np.unique(np.round(heights, 12))` before interpolation and rotate the cutter
+30° about Z for this sector. The earlier tool gave 61 faces and 198 paired
+edges with the same slot and drill operations.
