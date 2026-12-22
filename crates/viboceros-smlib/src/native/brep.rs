@@ -741,26 +741,29 @@ pub(super) fn import_sheet(
     tolerance: Tolerance,
     normalize_domains: bool,
 ) -> Result<Solid, Error> {
-    if brep.edge_use_counts().iter().any(|&n| n == 0 || n > 2) {
+    let uses = brep.edge_use_counts();
+    if uses.iter().any(|&n| n == 0 || n > 2) {
         return Err(Error::Kernel(
             "Sheet import requires manifold edge incidence".into(),
         ));
     }
     let parts = brep.edge_connected_face_components();
-    if parts.len() > 128 {
-        return Err(Error::Kernel(
-            "Sheet import requires open manifold components".into(),
-        ));
-    }
-    for faces in &parts {
-        if brep.sub_brep(faces, tolerance)?.is_solid() {
+    let mut components = vec![0; brep.faces().len()];
+    for (index, faces) in parts.iter().enumerate() {
+        // An exposed edge proves the component is open. Avoid copying
+        // and revalidating every trim just to establish that fact.
+        let open = faces.iter().any(|&f| {
+            brep.faces()[f]
+                .loops()
+                .iter()
+                .flat_map(|l| l.trims())
+                .any(|trim| trim.edge().is_some_and(|e| uses[e] == 1))
+        });
+        if !open && brep.sub_brep(faces, tolerance)?.is_solid() {
             return Err(Error::Kernel(
                 "Sheet import requires open manifold components".into(),
             ));
         }
-    }
-    let mut components = vec![0; brep.faces().len()];
-    for (index, faces) in parts.iter().enumerate() {
         for &face in faces {
             components[face] = index;
         }
@@ -915,17 +918,24 @@ impl Solid {
         if parts.len() > 128 {
             return Err(Error::Kernel("B-rep component nesting work limit".into()));
         }
-        let inward = parts
-            .iter()
-            .map(|faces| {
-                let shell = brep.sub_brep(faces, tolerance)?;
-                let volume = shell.signed_volume(tolerance)?;
-                if volume == 0. {
-                    return Err(Error::Kernel("Zero-volume shell cannot be imported".into()));
-                }
-                Ok(c_int::from(volume < 0.))
-            })
-            .collect::<Result<Vec<_>, Error>>()?;
+        // A single connected boundary must be outward. Import with exactly
+        // the caller's orientation, then check its signed flux in SMLib.
+        // Nested shells need their senses up front to build the region graph.
+        let inward = if parts.len() == 1 {
+            vec![0]
+        } else {
+            parts
+                .iter()
+                .map(|faces| {
+                    let shell = brep.sub_brep(faces, tolerance)?;
+                    let volume = shell.signed_volume(tolerance)?;
+                    if volume == 0. {
+                        return Err(Error::Kernel("Zero-volume shell cannot be imported".into()));
+                    }
+                    Ok(c_int::from(volume < 0.))
+                })
+                .collect::<Result<Vec<_>, Error>>()?
+        };
         let mut components = vec![0; brep.faces().len()];
         for (index, faces) in parts.iter().enumerate() {
             for &face in faces {
@@ -955,6 +965,19 @@ impl Solid {
             handle: NonNull::new(pointer).ok_or(Error::InvalidOutput)?,
             _thread_local: PhantomData,
         };
+        if parts.len() == 1 {
+            // A native quadrature refusal can still be checked directly on
+            // the original validated trims without a lossy round trip.
+            let volume = match solid.integrated_volume(1e-9)? {
+                Some(volume) => volume,
+                None => brep.signed_volume(tolerance)?,
+            };
+            if volume <= 0. {
+                return Err(Error::Kernel(
+                    "Imported outer shell must have positive signed volume".into(),
+                ));
+            }
+        }
         // Validate the native index forest before exposing an owned shell plan.
         for (index, &parent) in parents.iter().enumerate() {
             if parent != usize::MAX
@@ -1013,10 +1036,9 @@ impl Solid {
         self.export_brep(tolerance, approximation, JointClosure::Roundoff)
     }
 
-    pub(super) fn to_brep_with_stitched_uv_joints(
-        &self,
-        tolerance: Tolerance,
-    ) -> Result<Brep, Error> {
+    /// Align UV endpoints at shared vertices after sewing or cutting. Every
+    /// changed trim must stay within tolerance along its entire spatial image.
+    pub fn to_brep_with_stitched_uv_joints(&self, tolerance: Tolerance) -> Result<Brep, Error> {
         self.export_brep(tolerance, None, JointClosure::Stitch)
     }
 

@@ -16,6 +16,7 @@
 #include <cmath>
 #include <stdexcept>
 #include <string>
+#include <string>
 #include <vector>
 #include <memory>
 
@@ -206,9 +207,11 @@ void vb_validate_boundary_intersections(SmBrep &solid, double tolerance, bool al
         }
         require(curves.values.GetSize()<=65536 && points.GetSize()<=262144,
                 "Boundary intersection output limit");
-        for (ULONG c=0;c<curves.values.GetSize();++c)
-            require(covered(*curves.values[c],shared_edges,tolerance,comparisons,intervals),
-                    "Boundary face intersection leaves shared topological edges");
+        for (ULONG c=0;c<curves.values.GetSize();++c) {
+            if (!covered(*curves.values[c],shared_edges,tolerance,comparisons,intervals))
+                throw std::runtime_error("Boundary face intersection leaves shared topological edges (native faces "
+                    + std::to_string(a) + ", " + std::to_string(b) + ")");
+        }
         for (ULONG p=0;p<points.GetSize();++p) {
             const auto point=points[p];
             require(std::isfinite(point.x)&&std::isfinite(point.y)&&std::isfinite(point.z),

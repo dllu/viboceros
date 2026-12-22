@@ -95,6 +95,7 @@ fn assemble_with_orientation(
                 .ok_or(viboceros_smlib::Error::InvalidOutput)
         })
         .collect::<Result<Vec<_>, _>>()?;
+    let output = close_paired_seams(&output, &owners, distance, tolerance).unwrap_or(output);
     let mut edges = vec![BTreeSet::new(); output.edges().len()];
     for (f, face) in output.faces().iter().enumerate() {
         for boundary in face.loops() {
@@ -165,6 +166,56 @@ fn assemble_with_orientation(
         components,
         candidate_source_pairs: pairs.into_iter().collect(),
     })
+}
+
+/// SMLib can unify vertices but miss entire matching boundaries when a
+/// projection along a highly oscillatory edge finds a different local minimum.
+/// Only attempt a complete, unambiguous closure between distinct inputs.
+/// The vertex keys propose pairs. The whole-curve certificate decides them.
+fn close_paired_seams(
+    output: &Brep,
+    owners: &[usize],
+    distance: Real,
+    tolerance: Tolerance,
+) -> Option<Brep> {
+    let counts = output.edge_use_counts();
+    let mut candidates = std::collections::BTreeMap::new();
+    for (face, &owner) in output.faces().iter().zip(owners) {
+        for trim in face.loops().iter().flat_map(|l| l.trims()) {
+            let Some(e) = trim.edge() else { continue };
+            if counts[e] != 1 {
+                continue;
+            }
+            let [a, b] = output.edges()[e].vertices();
+            if a == b {
+                return None;
+            }
+            let group = candidates
+                .entry([a.min(b), a.max(b)])
+                .or_insert_with(Vec::new);
+            group.push((e, owner, a < b));
+            if group.len() > 2 {
+                return None;
+            }
+        }
+    }
+    if candidates.is_empty() {
+        return None;
+    }
+    let mut pairs = Vec::with_capacity(candidates.len());
+    for group in candidates.values() {
+        let &[(a, left, forward), (b, right, other)] = group.as_slice() else {
+            return None;
+        };
+        if left == right {
+            return None;
+        }
+        pairs.push((a, b, forward != other));
+    }
+    let closed = output
+        .try_join_edge_pairs(&pairs, distance, tolerance)
+        .ok()?;
+    closed.is_solid().then_some(closed)
 }
 
 pub(crate) fn join_breps(

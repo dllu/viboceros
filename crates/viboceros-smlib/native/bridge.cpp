@@ -647,7 +647,8 @@ extern "C" int vb_sheet_from_brep(const VbBrepView *view, double tolerance,
     if (out)
         *out = nullptr;
     return guarded(error, capacity, [&] {
-        require(view && out && component_count && component_count <= 128,
+        require(view && out && component_count && component_count <= view->face_count &&
+                    view->face_count <= 1'000'000,
                 "Invalid sheet import");
         std::vector<int> inward(component_count, 0);
         auto owner = std::make_unique<VbSolid>();

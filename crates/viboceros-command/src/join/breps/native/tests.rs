@@ -173,3 +173,28 @@ fn unknown_curved_component_orientation_retains_the_native_ray_path() {
         assert_eq!(sources, before);
     }
 }
+
+#[test]
+fn unmatched_seams_require_a_complete_cross_source_certificate() {
+    let t = Tolerance::DEFAULT;
+    let frame = Frame3::try_from_normal(
+        Point3::try_new(0., 0., 0.).unwrap(),
+        Vector3::try_new(0., 0., 1.).unwrap(),
+        t,
+    )
+    .unwrap();
+    let cube = Brep::try_box(frame, [[0., 1.]; 3], t).unwrap();
+    let mut parts = cube.try_unjoin_edges(&[0], t).unwrap();
+    let shell = parts.pop().unwrap();
+    assert_eq!(
+        shell.edge_use_counts().iter().filter(|&&n| n == 1).count(),
+        2
+    );
+    let owners = (0..shell.faces().len()).collect::<Vec<_>>();
+    let closed = close_paired_seams(&shell, &owners, t.absolute(), t).unwrap();
+    assert!(closed.is_solid());
+    assert_eq!(closed.edges().len(), 12);
+    assert!(close_paired_seams(&shell, &[0; 6], t.absolute(), t).is_none());
+    assert!(!shell.is_solid());
+    assert!(close_paired_seams(&sheet(0.), &[0], t.absolute(), t).is_none());
+}

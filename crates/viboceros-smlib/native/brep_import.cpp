@@ -134,9 +134,13 @@ SmBrep *vb_import_brep(const VbBrepView &view, double tolerance, const size_t *c
     data.m_sZoneTol3d = tolerance;
     require(components && inward && component_count && component_count <= view.face_count,
             "Invalid component map");
-    require(component_count <= 128, "B-rep component nesting work limit");
-    for (size_t f = 0; f < view.face_count; ++f)
+    // Only solid components participate in pairwise region nesting.
+    require(sheet || component_count <= 128, "B-rep component nesting work limit");
+    std::vector<std::vector<size_t>> component_faces(component_count);
+    for (size_t f = 0; f < view.face_count; ++f) {
         require(components[f] < component_count, "Invalid face component index");
+        component_faces[components[f]].push_back(f);
+    }
     // One manifold region is interpreted as an implied solid by SMLib.
     // A temporary empty region selects its explicit-region topology loader.
     data.m_lNumRegions = sheet ? 2 : component_count + 1;
@@ -163,15 +167,14 @@ SmBrep *vb_import_brep(const VbBrepView &view, double tolerance, const size_t *c
             shell.m_lShellType = 0;
             if (!sheet || side == 0)
                 shell.m_lFaceuseStart = data.m_vFaceuses.GetSize();
-            for (size_t f = 0; f < view.face_count; ++f)
-                if (components[f] == c) {
-                    SmFaceuseData faceuse;
-                    faceuse.m_lFace = f;
-                    faceuse.m_bOrientation = sheet ? side == 0 :
-                        ((side == 0) != bool(view.faces[f].reversed)) != bool(inward[c]);
-                    data.m_vFaceuses.Add(faceuse);
-                    ++shell.m_lNumFaceuses;
-                }
+            for (const size_t f : component_faces[c]) {
+                SmFaceuseData faceuse;
+                faceuse.m_lFace = f;
+                faceuse.m_bOrientation = sheet ? side == 0 :
+                    ((side == 0) != bool(view.faces[f].reversed)) != bool(inward[c]);
+                data.m_vFaceuses.Add(faceuse);
+                ++shell.m_lNumFaceuses;
+            }
             require(shell.m_lNumFaceuses > 0, "Empty imported shell");
         }
     }

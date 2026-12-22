@@ -376,19 +376,7 @@ impl Solid {
     /// must be between 1e-12 and 0.1; it controls numerical integration rather
     /// than providing a certified error bound.
     pub fn volume(&self, relative_accuracy: f64) -> Result<f64, Error> {
-        let mut volume = 0.;
-        let mut integrated = 0;
-        call(|error, capacity| unsafe {
-            vb_solid_volume(
-                self.handle.as_ptr(),
-                relative_accuracy,
-                &mut volume,
-                &mut integrated,
-                error,
-                capacity,
-            )
-        })?;
-        if integrated != 0 {
+        if let Some(volume) = self.integrated_volume(relative_accuracy)? {
             return Ok(volume);
         }
 
@@ -401,6 +389,22 @@ impl Solid {
             Tolerance::DEFAULT.angular(),
         )?;
         Ok(brep.signed_volume(tolerance)?)
+    }
+
+    fn integrated_volume(&self, relative_accuracy: f64) -> Result<Option<f64>, Error> {
+        let mut volume = 0.;
+        let mut integrated = 0;
+        call(|error, capacity| unsafe {
+            vb_solid_volume(
+                self.handle.as_ptr(),
+                relative_accuracy,
+                &mut volume,
+                &mut integrated,
+                error,
+                capacity,
+            )
+        })?;
+        Ok((integrated != 0).then_some(volume))
     }
 
     pub fn properties(&self, relative_accuracy: f64) -> Result<SolidProperties, Error> {
