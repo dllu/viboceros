@@ -1,134 +1,162 @@
-//! Plane grouping, region construction and nesting use usd-brep.
+//! One native boundary per input. Planning keeps Rhino seam and contact policy.
 use super::*;
 use viboceros_smlib::{KernelCurve, Shape};
+mod equivalent;
+mod independent;
+mod regions;
+
+struct PlanarSurfaceBoundary {
+    native: KernelCurve,
+    curve: NurbsCurve,
+    untrimmed_face: Brep,
+    area: Real,
+    bounds: BoundingBox3,
+    probe: Point3,
+    plane: Frame3,
+}
+
+fn bounds_overlap(left: BoundingBox3, right: BoundingBox3, tolerance: Tolerance) -> bool {
+    left.min()
+        .to_array()
+        .into_iter()
+        .zip(left.max().to_array())
+        .zip(
+            right
+                .min()
+                .to_array()
+                .into_iter()
+                .zip(right.max().to_array()),
+        )
+        .all(|((left_min, left_max), (right_min, right_max))| {
+            (left_min <= right_max || tolerance.approx_eq(left_min, right_max))
+                && (right_min <= left_max || tolerance.approx_eq(right_min, left_max))
+        })
+}
+
+fn bounds_contain_point(bounds: BoundingBox3, point: Point3, tolerance: Tolerance) -> bool {
+    bounds
+        .min()
+        .to_array()
+        .into_iter()
+        .zip(bounds.max().to_array())
+        .zip(point.to_array())
+        .all(|((min, max), coordinate)| {
+            (min <= coordinate || tolerance.approx_eq(min, coordinate))
+                && (coordinate <= max || tolerance.approx_eq(coordinate, max))
+        })
+}
+
+fn curves_contact(
+    a: &NurbsCurve,
+    b: &NurbsCurve,
+    tolerance: Tolerance,
+) -> Result<bool, CommandError> {
+    if !bounds_overlap(
+        a.control_point_bounds(),
+        b.control_point_bounds(),
+        tolerance,
+    ) {
+        return Ok(false);
+    }
+    Ok(!viboceros_smlib::curve_intersection_events(a, b, tolerance)?.is_empty())
+}
 
 pub(super) fn stage(
-    curves: Vec<(usize, NurbsCurve)>,
+    curves: Vec<NurbsCurve>,
     tolerance: Tolerance,
     independent_contacts: bool,
 ) -> Result<(Vec<Brep>, Vec<usize>), CommandError> {
-    let mut profiles = Vec::new();
-    let mut originals = Vec::new();
     let mut consumed = Vec::new();
-    for (id, curve) in curves {
+    let mut boundaries = Vec::new();
+    for (id, curve) in curves.into_iter().enumerate() {
         if curve.is_closed()? && curve.is_planar(tolerance)? {
-            profiles.push(KernelCurve::from_nurbs_for_modeling(&curve)?);
-            originals.push((id, curve));
+            if boundaries.len() == 128 {
+                return Err(viboceros_smlib::Error::Kernel(
+                    "Too many planar surface profiles".into(),
+                )
+                .into());
+            }
+            let native = KernelCurve::from_nurbs_for_modeling(&curve)?;
             consumed.push(id);
+            let untrimmed_face = Brep::try_planar_face(&curve, tolerance)?;
+            let plane = viboceros_geometry::CurveRef::NurbsCurve(&curve)
+                .supporting_plane_frame(tolerance)?
+                .ok_or(GeometryError::InvalidPlanarFaceBoundary)?;
+            let area = untrimmed_face.area(tolerance)?;
+            let bounds = curve.control_point_bounds();
+            let probe = curve.evaluate(*curve.domain().start())?;
+            boundaries.push(PlanarSurfaceBoundary {
+                native,
+                curve,
+                untrimmed_face,
+                area,
+                bounds,
+                probe,
+                plane,
+            });
         }
     }
-    if profiles.is_empty() {
+    if boundaries.is_empty() {
         return Err(CommandError::NoPlanarSurfaceBoundaries);
     }
-    if profiles.len() > 128 {
-        return Err(
-            viboceros_smlib::Error::Kernel("Too many planar surface profiles".into()).into(),
-        );
-    }
-    if !independent_contacts {
-        let lookup = originals
-            .iter()
-            .enumerate()
-            .map(|(i, (id, _))| (*id, i))
-            .collect::<std::collections::BTreeMap<_, _>>();
-        return super::portable::stage_with(
-            originals,
-            tolerance,
-            false,
-            |group, outer, tolerance| {
-                let refs = group
-                    .iter()
-                    .map(|(id, _)| &profiles[lookup[id]])
-                    .collect::<Vec<_>>();
-                let native = Shape::planar_faces(&refs, tolerance)
-                    .and_then(|s| s.to_brep(tolerance))
-                    .and_then(|b| b.explode_faces(tolerance).map_err(Into::into));
-                match native {
-                    Ok(output)
-                        if output.len() == 1
-                            && output[0].faces()[0].loops().len() == group.len() =>
-                    {
-                        Ok(output)
-                    }
-                    _ => super::portable::construct(group, outer, tolerance),
-                }
-            },
-        );
-    }
-    let mut groups: Vec<Vec<usize>> = Vec::new();
-    for i in 0..profiles.len() {
-        let mut target = None;
-        for (index, group) in groups.iter().enumerate() {
-            let refs = group
-                .iter()
-                .copied()
-                .chain(std::iter::once(i))
-                .map(|j| &profiles[j])
-                .collect::<Vec<_>>();
-            if KernelCurve::are_coplanar(&refs, tolerance)? {
-                target = Some(index);
-                break;
-            }
-        }
-        if let Some(index) = target {
-            let group = &mut groups[index];
-            group.push(i);
-        } else {
-            groups.push(vec![i]);
-        }
-    }
-    let mut faces = Vec::new();
-    for group in groups {
-        let mut contact = false;
-        for i in 0..if independent_contacts { group.len() } else { 0 } {
-            for j in i + 1..group.len() {
-                if super::portable::curves_contact(
-                    &originals[group[i]].1,
-                    &originals[group[j]].1,
-                    tolerance,
-                )? {
-                    contact = true;
-                    break;
-                }
-            }
-            if contact {
-                break;
-            }
-        }
-        if contact {
-            // Boundary contacts form independent input regions; the native
-            // producer can merge them into a different union instead.
-            faces.extend(
-                super::portable::stage(
-                    group.iter().map(|&i| originals[i].clone()).collect(),
-                    tolerance,
-                    true,
-                )?
-                .0,
-            );
-            continue;
-        }
-        let refs = group.iter().map(|&i| &profiles[i]).collect::<Vec<_>>();
-        match Shape::planar_faces(&refs, tolerance) {
-            Ok(output) => faces.extend(output.to_brep(tolerance)?.explode_faces(tolerance)?),
-            Err(_) => {
-                // Some valid concave profiles are rejected by the upstream
-                // planar-face producer. Reuse the existing exact constructor
-                // after native curve admission; invalid weights still fail
-                // before this point and caller-owned profiles remain intact.
-                let curves = group.iter().map(|&i| originals[i].clone()).collect();
-                faces.extend(super::portable::stage(curves, tolerance, independent_contacts)?.0);
-            }
-        }
-    }
+
+    let groups = if independent_contacts {
+        independent::groups(&boundaries, tolerance)?
+    } else {
+        regions::groups(&boundaries, tolerance)?
+    };
+    let faces = groups
+        .iter()
+        .map(|group| region(&boundaries, group, tolerance))
+        .collect::<Result<_, _>>()?;
     Ok((faces, consumed))
+}
+
+fn region(
+    boundaries: &[PlanarSurfaceBoundary],
+    group: &[usize],
+    tolerance: Tolerance,
+) -> Result<Brep, CommandError> {
+    let curves = group
+        .iter()
+        .map(|&i| &boundaries[i].native)
+        .collect::<Vec<_>>();
+    let matches =
+        |brep: &Brep| brep.faces().len() == 1 && brep.faces()[0].loops().len() == group.len();
+    if let Ok(face) =
+        Shape::planar_faces(&curves, tolerance).and_then(|shape| shape.to_brep(tolerance))
+        && matches(&face)
+    {
+        return Ok(face);
+    }
+
+    // The high-level native constructor can reject a concave loop or
+    // coalesce touching holes. Supply SMLib with the explicit UV loops
+    // selected by the planner and check the exported topology as usual.
+    let outer = &boundaries[group[0]];
+    let explicit;
+    let template = if group.len() == 1 {
+        &outer.untrimmed_face
+    } else {
+        let holes = group[1..]
+            .iter()
+            .map(|&i| boundaries[i].curve.clone())
+            .collect::<Vec<_>>();
+        explicit = Brep::try_planar_face_with_overlapping_holes(&outer.curve, &holes, tolerance)?;
+        &explicit
+    };
+    let face = Shape::from_brep(template, tolerance)?.to_brep(tolerance)?;
+    if !matches(&face) {
+        return Err(viboceros_smlib::Error::InvalidOutput.into());
+    }
+    Ok(face)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     #[test]
-    fn concave_profile_uses_the_existing_exact_constructor_when_upstream_rejects_it() {
+    fn concave_profile_roundtrips_as_one_native_sheet() {
         let mut doc = Document::default();
         let registry = CommandRegistry::with_builtins();
         registry

@@ -37,10 +37,9 @@ boundaries participate.
 
 The shared planner computes source-plane containment and checks each proposed
 hole against its entire outer boundary. Contact proposals require a checked
-spatial witness before the existing general intersection search. Native builds
-admit every kernel profile first, then ask usd-brep to construct each planned
-region. Rejected construction or changed loop multiplicity uses the existing
-exact Rust constructor. [Bridge details](../smlib-planar-surfaces.md).
+spatial witness before the existing general intersection search. SMLib builds each planned
+region from native profiles, with explicit UV topology when the high-level
+producer cannot preserve the loops. [Bridge details](../smlib-planar-surfaces.md).
 
 The [validation record](../planar-regions-validation.json) covers 105 distinct
 native source scenes and 109 application and output 3DM cases in each build,

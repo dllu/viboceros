@@ -23,10 +23,9 @@ success. All outputs share one Undo operation; Undo leaves the sources
 unselected. Invalid explicit IDs, duplicate IDs and unsupported arguments fail
 before document edits.
 
-The native build reuses `usd-brep` curve admission and planar-face construction.
-Existing portable construction handles boundary contacts and native producer
-rejection after admission. Both builds use the shared curve joiner, constrained
-patch triangulation and rectangular mesh grid. Rectangles produce four-by-four
+PlanarMesh shares [usd-brep construction](../smlib-planar-surfaces.md) with
+PlanarSrf. It keeps touching regions separate before creating the native faces.
+Meshing uses constrained patch triangulation and a rectangular grid. Rectangles produce four-by-four
 quad grids; other regions sample each trim span sixteen times. Input is bounded
 to 128 profiles and 100,000 joined control points. Each planar B-rep is bounded
 to 100,000 sampled boundary stations, with shared constrained-recovery limits.

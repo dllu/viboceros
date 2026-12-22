@@ -2,7 +2,6 @@
 use super::*;
 mod chains;
 mod native;
-mod portable;
 
 const PLANAR_SURFACE_USAGE: &str = "PlanarSrf [DeleteInput=Yes|No]";
 
@@ -112,9 +111,5 @@ fn stage_profiles(
     tolerance: Tolerance,
     independent_contacts: bool,
 ) -> Result<(Vec<Brep>, Vec<usize>), CommandError> {
-    native::stage(
-        profiles.into_iter().enumerate().collect(),
-        tolerance,
-        independent_contacts,
-    )
+    native::stage(profiles, tolerance, independent_contacts)
 }

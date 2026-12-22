@@ -29,6 +29,15 @@ pub(super) fn groups(
             {
                 continue;
             }
+            if !KernelCurve::are_coplanar(
+                &[
+                    &boundaries[outer_index].native,
+                    &boundaries[child_index].native,
+                ],
+                tolerance,
+            )? {
+                continue;
+            }
             if Brep::try_planar_face_with_holes(
                 &boundaries[outer_index].curve,
                 std::slice::from_ref(&boundaries[child_index].curve),
