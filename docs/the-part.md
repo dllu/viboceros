@@ -11,6 +11,7 @@ python3 -m examples.the_part band flange.3dm --full
 python3 -m examples.the_part shoulder shoulder.3dm
 python3 -m examples.the_part housing housing.3dm
 python3 -m examples.ribbed_housing ribbed.3dm
+python3 -m examples.ribbed_housing integrated.3dm --gussets
 ```
 
 Omit `--full` on the cage or flange to make a single 45° or 60° sector.
@@ -27,6 +28,7 @@ tolerance is 0.00002 mm.
 | Shoulder | 124 | 359 | Turn the meridian and use `FilletEdge` on two circular rims at R6 and R3. Cut fifteen R2 pilot bores through the cone and twelve drafted R3 windows through the skirt. |
 | Housing | 879 | 2,656 | Extend the machined shoulder up through the cage and union it with the flange. Subtract all 102 remaining patterned tools in one ordered `BooleanDifference`. |
 | [Ribbed housing](../examples/ribbed_housing.py) | 1,156 | 3,418 | Turn the R32.5 fin profiles through 1.04° with `SplitAtTangents=Yes`. Cap and array four fins six times. Turn the six inclined and six radial bearing seats, round the inclined necks at R3 and drill each seat along its own axis. |
+| Ribbed housing with gussets | 1,336 | 3,873 | Leave stock inside the cone. Add fifteen rounded clearance tools to the final subtraction for 117 cutters in all. |
 
 The recess radius uses the full depth of the cut. Rounding the untrimmed tool
 avoids a zero-width face in the stock. The archived Rhino 8 comparison also
@@ -34,10 +36,10 @@ rejected a post-cut R3 fillet on this feature.
 
 The ribbed example keeps the radial fin boundaries on the seating plane with
 `BooleanUnion MergeCoplanarFaces=No`. Merging this plane can leave an interior
-seam that OpenNURBS rejects. Both housings still use simplified stock and omit
-the helical bore, inner gussets, engraving and secondary blends. The checks
-cover topology and replay. They do not certify dimensional parity with the
-complete assembly.
+seam that OpenNURBS rejects. Only `--gussets` includes the inner webs. All
+housings use simplified stock and omit the helical bore, engraving and
+secondary blends. The checks cover topology and replay. They do not certify
+dimensional parity with the complete assembly.
 
 ## Inner gussets
 

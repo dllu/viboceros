@@ -4,6 +4,7 @@ import argparse
 from math import cos, dist, hypot, radians, sin
 from pathlib import Path
 
+from .gussets import cutter as gusset_cutter
 from .the_part import (
     band_cutters, bell, cage_cutters, cap, edges, flange, pattern, pilots,
     polar, save_checked, shoulder_windows,
@@ -75,12 +76,16 @@ def machine(model, stock, *, inclined):
     return body
 
 
-def build(model):
+def build(model, *, gussets=False):
     model.run("UseExtrusions Polysurface", "Tolerance Absolute=0.00002")
-    upper = machine(model, bell(model, 117.44387), inclined=True)
+    # The inner cuts meet on pitch boundaries. Align the seam with one of them.
+    blank = bell(model, 117.44387, web_stock=gussets, start=-30 if gussets else 0)
+    upper = machine(model, blank, inclined=True)
     base = machine(model, flange(model, True), inclined=False)
     stock = union(model, upper, [base])
     cutters = band_cutters(model, 6) + cage_cutters(model, 8)
+    if gussets:
+        cutters += pattern(model, [gusset_cutter(model)], 15)
     body, = model.boolean_difference(stock, *cutters).added
     return body
 
@@ -88,7 +93,9 @@ def build(model):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
-    save_checked(parser.parse_args().output, build)
+    parser.add_argument("--gussets", action="store_true", help="machine the fifteen inner webs")
+    args = parser.parse_args()
+    save_checked(args.output, lambda m: build(m, gussets=args.gussets))
 
 
 if __name__ == "__main__":
