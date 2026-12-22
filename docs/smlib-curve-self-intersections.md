@@ -1,22 +1,21 @@
 # Native curve self-intersections
 
-Linux builds use usd-brep's `SmCurve::GlobalCurveSelfIntersect`
-for IntersectSelf and SelSelfIntersectingCrv. Supported inputs enter one native
-global search instead of the command's recursive span comparison. Unsupported
-working frames retain the portable search; supported native failures propagate.
-Native overlap output extraction uses the shared native segment adapter;
-unsupported preparation also retains portable extraction. Output
-attributes, selection, source preservation, limits and atomic history remain in
-the command layer.
+IntersectSelf and SelSelfIntersectingCrv use one usd-brep
+`SmCurve::GlobalCurveSelfIntersect` search. The shared native segment adapter
+extracts overlap geometry. Output attributes, selection, source preservation,
+limits and atomic history remain in the command layer.
 
 The adapter shares [curve-intersection preparation and acceptance](smlib-curve-intersections.md):
 translated/scaled coordinates, unit parameter charts and common signed weight
 gauges, copied event ownership, original-domain restoration, original-curve
 point residuals, bounded local polishing and symmetric sampled overlap checks.
 The native solver excludes equal-parameter visits; the adapter also excludes
-closed endpoint seams. Degree above 17, mixed/excessive weight ratios,
-full-order interior breaks and unrepresentable frames decline native preparation.
-Source bounds are validated before entering the kernel, including pole rejection.
+closed endpoint seams. The native degree limit is 17. For inputs of degree 18
+through 64, modeling can use a reduced basis if the entire curve stays within
+1% of document tolerance under the same parameterization. The command checks
+the proposed contacts against the original curve. Unsupported weight ratios,
+full-order breaks, unresolved degree reductions and native failures return
+errors before document edits. The low-level API declines unsupported inputs.
 
 A [scoped source repair](../third_party/patches/usd-brep-curve-self-intersection-pairs.patch)
 visits each unordered self-intersection span pair once. Without this repair,
@@ -48,15 +47,14 @@ process-global context leak accounting alone is disabled.
 Rust tests cover 216 chart/plane/common-gauge combinations, including parameter
 scales `2^-360` and `2^360`, plus a rational circle, a projected crossing with
 distinct spatial heights, unsupported degree and pole rejection. Command tests
-cover basic results, source purity, selection, fallback and Undo/Redo.
-Degree-18 retracing curves explicitly exercise portable overlap extraction.
+cover basic results, source purity, selection and Undo/Redo. Degree-18
+retracing curves exercise certified reduction and native overlap extraction.
 
 The Python oracle now accepts `self_intersect_probe` through its existing
 `OracleClient`. A fixture supplies `curve` or `vertices`; `include_selection`
 observes SelSelfIntersectingCrv. `include_api=true` additionally returns native
-paired parameters and requires `native_smlib=True`. The portable command replay
-disables that optional native-only API field; the retained requests and complete
-responses make this distinction explicit.
+paired parameters. The retained qualification compares the API and command
+responses separately against the corresponding Rhino observations.
 
 Ten basic command/selection cases from saved Rhino records form the command
 parity gate. All 29 saved cases are retained, including the already documented

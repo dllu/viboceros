@@ -16,7 +16,7 @@ impl NurbsCurve {
     ///
     /// Exact rational span restrictions and Bernstein products include all
     /// stored controls, weights and knots; no sampled or rounded extraction is
-    /// used. Supports degrees <=16 and independently common-sign weights.
+    /// used. Supports degrees <=64 and independently common-sign weights.
     /// Arithmetic size, subdivision depth and work use the shared certificate
     /// limits. This proves parameter correspondence, not topology or injectivity.
     pub fn parameter_curve_deviation_bound(

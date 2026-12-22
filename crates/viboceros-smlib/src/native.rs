@@ -37,7 +37,9 @@ pub use curve_distances::{
 mod curve_surface_intersections;
 mod surface_intersections;
 mod surface_pull;
-pub use curve_intersections::{curve_intersection_events, curve_self_intersection_events};
+pub use curve_intersections::{
+    curve_intersection_events, curve_self_intersection_events, modeling_curve_self_intersections,
+};
 pub use curve_surface_intersections::{
     curve_brep_intersection_events, curve_surface_intersection_events,
 };

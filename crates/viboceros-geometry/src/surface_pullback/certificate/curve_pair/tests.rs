@@ -150,3 +150,37 @@ fn a_polynomial_bump_between_five_coincident_samples_is_detected() {
         None
     );
 }
+
+#[test]
+fn spatial_degree_reduction_checks_the_entire_curve() {
+    for degree in [18, 64] {
+        let elevated = |bump| {
+            NurbsCurve::try_new(
+                degree,
+                (0..=degree)
+                    .map(|i| p(i as Real, if i == degree / 2 { bump } else { 0. }))
+                    .collect(),
+                [vec![0.; degree + 1], vec![1.; degree + 1]].concat(),
+            )
+            .unwrap()
+        };
+        let line = NurbsCurve::try_new(
+            1,
+            vec![p(0., 0.), p(degree as Real, 0.)],
+            vec![0., 0., 1., 1.],
+        )
+        .unwrap();
+        assert_eq!(
+            elevated(0.)
+                .parameter_curve_deviation_bound(&line, 0.)
+                .unwrap(),
+            Some(0.)
+        );
+        assert_eq!(
+            elevated(0.01)
+                .parameter_curve_deviation_bound(&line, 1e-6)
+                .unwrap(),
+            None
+        );
+    }
+}

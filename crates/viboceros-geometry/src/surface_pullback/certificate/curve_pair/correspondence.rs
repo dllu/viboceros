@@ -13,7 +13,7 @@ pub(super) fn bound(
     if !super::super::correspondence::valid(pairs) {
         return Err(GeometryError::InvalidCurveCorrespondence);
     }
-    if a.degree() > MAX_DEGREE || b.degree() > MAX_DEGREE {
+    if a.degree() > MAX_IMAGE_DEGREE || b.degree() > MAX_IMAGE_DEGREE {
         return Ok(None);
     }
     let mut budget = Budget(MAX_WORK);

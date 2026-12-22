@@ -41,7 +41,7 @@ impl CurvePortion {
     }
 }
 /// Bounded point order reverses a portion. Directed numeric intervals may cross
-/// a closed seam. Both paths retain the shared native/portable trimming path.
+/// a closed seam. Both use the shared native interval trimmer.
 pub fn prepare_subcurve(
     curve: CurveRef<'_>,
     [a, b]: [Real; 2],

@@ -1,6 +1,7 @@
 //! Native point/range proposals with independent original-curve acceptance.
 use super::working_curve::normalized;
 use super::*;
+use std::borrow::Cow;
 use viboceros_geometry::{CurveCurveIntersectionEvent, CurveCurveIntersectionParameters};
 
 #[repr(C)]
@@ -63,6 +64,49 @@ pub fn curve_self_intersection_events(
     source: &NurbsCurve,
     tolerance: Tolerance,
 ) -> Result<Option<Vec<CurveCurveIntersectionEvent>>, Error> {
+    self_events(source, source, tolerance)
+}
+
+/// Use one SMLib self-intersector and retain its working curve for overlap
+/// extraction. Degree-elevated input can exceed the native degree limit. A
+/// smaller basis must preserve the source parameterization within one percent
+/// of the document tolerance, including one-sided limits at repeated knots.
+pub fn modeling_curve_self_intersections(
+    source: &NurbsCurve,
+    tolerance: Tolerance,
+) -> Result<(Cow<'_, NurbsCurve>, Vec<CurveCurveIntersectionEvent>), Error> {
+    let unsupported =
+        || Error::Kernel("Curve cannot be represented for native self-intersection".into());
+    let working = if source.degree() <= 17 {
+        Cow::Borrowed(source)
+    } else {
+        if source.degree() > 64 {
+            return Err(unsupported());
+        }
+        let limit = tolerance.absolute() * 0.01;
+        let mut reduced = None;
+        for degree in [1, 3, 17] {
+            let candidate = source.try_change_degree(degree, false)?;
+            if source.domain() == candidate.domain()
+                && source
+                    .parameter_curve_deviation_bound(&candidate, limit)?
+                    .is_some()
+            {
+                reduced = Some(candidate);
+                break;
+            }
+        }
+        Cow::Owned(reduced.ok_or_else(unsupported)?)
+    };
+    let events = self_events(source, &working, tolerance)?.ok_or_else(unsupported)?;
+    Ok((working, events))
+}
+
+fn self_events(
+    source: &NurbsCurve,
+    working: &NurbsCurve,
+    tolerance: Tolerance,
+) -> Result<Option<Vec<CurveCurveIntersectionEvent>>, Error> {
     source.tight_bounds(tolerance)?;
     let origin = source.evaluate(*source.domain().start())?;
     let mut scale = 0_f64;
@@ -72,7 +116,7 @@ pub fn curve_self_intersection_events(
     if !scale.is_finite() || scale <= 0. {
         return Ok(None);
     }
-    let Some(prepared) = normalized(source, origin, scale)? else {
+    let Some(prepared) = normalized(working, origin, scale)? else {
         return Ok(None);
     };
     let curve = KernelCurve::from_nurbs(&prepared)?;
