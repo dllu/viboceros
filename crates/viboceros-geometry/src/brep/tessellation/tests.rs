@@ -2,15 +2,18 @@ use super::*;
 
 mod range;
 
-fn unit_box() -> Brep {
-    let frame = Frame3::try_from_directions(
+fn xy_frame() -> Frame3 {
+    Frame3::try_from_directions(
         Point3::try_new(0.0, 0.0, 0.0).unwrap(),
         Vector3::try_new(1.0, 0.0, 0.0).unwrap(),
         Vector3::try_new(0.0, 1.0, 0.0).unwrap(),
         Tolerance::DEFAULT,
     )
-    .unwrap();
-    Brep::try_box(frame, [[0.0, 1.0]; 3], Tolerance::DEFAULT).unwrap()
+    .unwrap()
+}
+
+fn unit_box() -> Brep {
+    Brep::try_box(xy_frame(), [[0.0, 1.0]; 3], Tolerance::DEFAULT).unwrap()
 }
 
 #[test]
@@ -484,10 +487,7 @@ fn trimmed_face_display_retries_when_knot_grid_exceeds_the_vertex_budget() {
     assert_eq!(faces, vec![0; mesh.face_count()]);
 }
 
-#[test]
-fn dense_open_display_resolves_curved_strips_between_grid_stations() {
-    let u_spans = 520;
-    let v_spans = 128;
+fn wavy_sheet(u_spans: i32, v_spans: i32) -> NurbsSurface {
     let knots = |spans, degree| {
         std::iter::repeat_n(0., degree)
             .chain((0..=spans).map(|i| Real::from(i) / Real::from(spans)))
@@ -507,7 +507,34 @@ fn dense_open_display_resolves_curved_strips_between_grid_stations() {
             })
         })
         .collect();
-    let surface = NurbsSurface::try_new(3, 3, u.len() - 4, v.len() - 4, net, u, v).unwrap();
+    NurbsSurface::try_new(3, 3, u.len() - 4, v.len() - 4, net, u, v).unwrap()
+}
+
+#[test]
+fn dense_display_preserves_the_curvature_of_other_faces() {
+    let tolerance = Tolerance::try_new(0.001, 1e-12, 1e-10).unwrap();
+    let cylinder = NurbsSurface::try_cylinder(xy_frame(), 1., 10., 11.).unwrap();
+    let faces = [cylinder, wavy_sheet(128, 96)]
+        .map(|surface| Brep::try_surface_face(surface, tolerance).unwrap());
+    let source = Brep::try_combine(faces.into(), tolerance).unwrap();
+    let display = source.display_mesh_with_normals(8, tolerance).unwrap();
+    let mut worst_radius = Real::INFINITY;
+    for (triangle, face) in display.mesh.triangles().iter().zip(display.face_sources) {
+        if face == 0 {
+            let [a, b, c] = triangle.map(|index| display.mesh.vertices()[index as usize]);
+            let radius = (a.x() + b.x() + c.x()).hypot(a.y() + b.y() + c.y()) / 3.;
+            worst_radius = worst_radius.min(radius);
+        }
+    }
+    assert!(
+        worst_radius.is_finite() && worst_radius > 0.98,
+        "{worst_radius}"
+    );
+}
+
+#[test]
+fn dense_open_display_resolves_curved_strips_between_grid_stations() {
+    let surface = wavy_sheet(520, 128);
     let tolerance = Tolerance::try_new(0.001, 1e-12, 1e-10).unwrap();
     let source = Brep::try_surface_face(surface.clone(), tolerance).unwrap();
     let display = source.display_mesh_with_normals(8, tolerance).unwrap();

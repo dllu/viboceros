@@ -97,7 +97,14 @@ impl Brep {
                     .saturating_mul(face.surface.spans_v().count()),
             )
         });
-        if spans.saturating_mul(4) > DISPLAY_GRID_VERTEX_TARGET && !self.has_positional_break() {
+        // Switch to per-face sampling before one dense patch coarsens the
+        // entire object. At two steps per span even a quarter-circle trim
+        // can cut across the neighboring wall of a thin ring.
+        let grid_size =
+            |steps: usize| spans.saturating_mul(steps.saturating_add(1).saturating_pow(2));
+        if grid_size(resolution.clamp(1, 4)) > DISPLAY_GRID_VERTEX_TARGET
+            && !self.has_positional_break()
+        {
             let mut limit = dense_grid_axis_limit(self.faces.len());
             if !self.is_solid() {
                 // Spend the available grid budget on isolated open charts, where
@@ -167,10 +174,7 @@ impl Brep {
                     _ => Err(error),
                 });
         }
-        while resolution > 1
-            && spans.saturating_mul(resolution.saturating_add(1).saturating_pow(2))
-                > DISPLAY_GRID_VERTEX_TARGET
-        {
+        while resolution > 1 && grid_size(resolution) > DISPLAY_GRID_VERTEX_TARGET {
             resolution /= 2;
         }
         loop {
