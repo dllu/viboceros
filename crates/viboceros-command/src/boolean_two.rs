@@ -82,9 +82,8 @@ fn prepare_planar(
     second: &Brep,
     tolerance: Tolerance,
 ) -> Result<Candidates, GeometryError> {
-    let sheets = !first.is_solid() || !second.is_solid();
     let mut plan = BrepPolyhedralBooleanPlan::try_with_planar_sheets(&[first, second], tolerance)?;
-    if sheets && plan.inputs_are_coplanar(0, 1)? {
+    if plan.inputs_are_coplanar(0, 1)? {
         let agrees = plan.coplanar_input_normals_agree(0, 1)?;
         let partition = plan
             .export_coplanar_sheet_partition(0, 1)?
@@ -158,7 +157,7 @@ fn prepare_planar(
             .map(Arc::new),
         });
     }
-    if sheets {
+    {
         // Rhino's no-intersection open workflow retains the finite sheets in
         // each mode, dropping closed operands and duplicating for inverse.
         let mut sheet_crossing = false;
@@ -199,7 +198,7 @@ fn prepare_planar(
             });
         }
     }
-    if sheets {
+    {
         for (index, brep) in [first, second].into_iter().enumerate() {
             if !brep.is_solid()
                 && plan.input_boundary_crosses_region(index, 1 - index)?
@@ -223,26 +222,12 @@ fn prepare_planar(
         });
     }
     let mut values: [Vec<Piece>; 5] = std::array::from_fn(|_| Vec::new());
-    for (index, region, owner) in [(0, &union, 0), (1, &common, 0), (2, &ab, 0), (3, &ba, 0)] {
-        let output = if sheets {
-            plan.export_physical_boundary(region)?
-        } else {
-            plan.export(region)?
-        };
-        for result in output {
-            values[index].push(finish(result, owner, tolerance)?);
+    for (index, region) in [&union, &common, &ab, &ba].into_iter().enumerate() {
+        for result in plan.export_physical_boundary(region)? {
+            values[index].push(finish(result, 0, tolerance)?);
         }
     }
-    for (region, owner) in [(&ba, 0), (&ab, 0)] {
-        let output = if sheets {
-            plan.export_physical_boundary(region)?
-        } else {
-            plan.export(region)?
-        };
-        for result in output {
-            values[4].push(finish(result, owner, tolerance)?);
-        }
-    }
+    values[4] = values[3].iter().chain(&values[2]).cloned().collect();
     Ok(Candidates {
         values: values.map(Arc::new),
     })
@@ -321,25 +306,8 @@ impl Command for BooleanTwoCommand {
                 .try_into()
                 .map_err(|_| CommandError::Usage(USAGE))?
         };
-        let shapes = ids
-            .iter()
-            .map(|&id| -> Result<Brep, CommandError> {
-                let object = doc
-                    .object(id)
-                    .filter(|_| doc.is_object_selectable(id))
-                    .ok_or(DocumentError::ObjectNotFound(id))?;
-                match object.geometry() {
-                    Geometry::Brep(b) => Ok(b.clone()),
-                    Geometry::NurbsSurface(s) => {
-                        Ok(Brep::try_surface_face(s.clone(), doc.tolerance())?)
-                    }
-                    _ => Err(GeometryError::UnsupportedPolyhedralBrepBoolean {
-                        context: "surface or polysurface input required",
-                    }
-                    .into()),
-                }
-            })
-            .collect::<Result<Vec<_>, CommandError>>()?;
+        let objects = boolean_solids::operands(doc, &ids, USAGE)?;
+        let shapes = boolean_solids::shapes(&objects, doc.tolerance())?;
         let candidates = prepare(&shapes[0], &shapes[1], doc.tolerance())?;
         let pieces = candidates.get(options.mode);
         if pieces.is_empty() {

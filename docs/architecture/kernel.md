@@ -27,11 +27,12 @@ modules under `nurbs/`. Conic constructors share the existing validated curve
 representation; legacy regressions are grouped by operation under `nurbs/tests/`.
 Prepared samplers and derived caches retain immutable geometry snapshots.
 
-Shared Rust algorithms supply curve and surface evaluation, analytic
-constructions, trim checks, and Boolean classification. Some commands use
-specialized Rust producers where SMLib cannot provide the required geometry or
-topology, including certain concave planar faces and compound polyhedral
-Booleans.
+All closed-solid Boolean commands use SMLib, including compound solids.
+The bridge indexes tolerance-expanded face bounds in an SMLib spatial tree
+before performing face intersections. Rust plans ownership and shell
+participation, validates geometry and supplies exact planar arrangements for
+open-sheet operations. [Planar region planning](../smlib-planar-surfaces.md)
+handles the different contact rules of PlanarSrf and PlanarMesh.
 
 The Rust B-rep is the validated representation shared by the document,
 file adapters, and native modeling bridge. Its mesh conversion owns the

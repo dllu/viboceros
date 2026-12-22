@@ -1,6 +1,5 @@
 //! BooleanIntersection common-set and two-set document policies.
 use super::*;
-use std::borrow::Cow;
 
 #[cfg(test)]
 mod tests;
@@ -77,128 +76,15 @@ impl BooleanIntersectionCommand {
             return Err(CommandError::BooleanIntersectionRequiresObjects);
         }
         let ids = first.iter().chain(&second).copied().collect::<Vec<_>>();
-        if ids.iter().collect::<BTreeSet<_>>().len() != ids.len() {
-            return Err(CommandError::Usage(USAGE));
-        }
-        if ids.len() > 128 {
-            return Err(GeometryError::BrepBooleanWorkLimit.into());
-        }
-        let selectable = doc
-            .selectable_objects()
-            .chain(doc.selected_objects())
-            .map(|o| o.id())
-            .collect::<BTreeSet<_>>();
-        let objects = ids
-            .iter()
-            .map(|&id| {
-                let object = doc.object(id).ok_or(DocumentError::ObjectNotFound(id))?;
-                if !selectable.contains(&id) {
-                    return Err(CommandError::Usage(USAGE));
-                }
-                Ok(object)
-            })
-            .collect::<Result<Vec<_>, CommandError>>()?;
-        let breps = objects
-            .iter()
-            .map(|o| match o.geometry() {
-                Geometry::Brep(b) => Ok(Cow::Borrowed(b)),
-                Geometry::NurbsSurface(s) => {
-                    Brep::try_surface_face(s.clone(), doc.tolerance()).map(Cow::Owned)
-                }
-                _ => Err(GeometryError::UnsupportedConvexBrepBoolean {
-                    context: "surface or polysurface inputs are required",
-                }),
-            })
-            .collect::<Result<Vec<_>, GeometryError>>()?;
-        let refs = breps.iter().map(Cow::as_ref).collect::<Vec<_>>();
-        let legacy = || -> Result<_, CommandError> {
-            let compound_sets = refs
-                .iter()
-                .any(|b| b.edge_connected_face_components().len() > 1);
-            let (kernel, interactions) = if compound_sets || common {
-                // Each specialized pipeline certifies inputs and tests its exact
-                // regions. Avoid constructing an unused interaction arrangement.
-                (boolean_solids::Kernel::Polyhedral, Vec::new())
-            } else {
-                boolean_solids::interactions(&refs, doc.tolerance(), false)?
-            };
-            if !compound_sets
-                && !common
-                && !interactions
-                    .iter()
-                    .any(|p| p[0] < first.len() && p[1] >= first.len())
-            {
-                return Err(CommandError::NothingIntersected);
-            }
-            let mut copies = Vec::new();
-            let staged =
-                boolean_solids::compound_intersection(&refs, doc.tolerance(), first.len(), kernel)?;
-            if let Some(results) = staged {
-                for result in results {
-                    let brep = if common {
-                        let b = result.component.brep;
-                        // Common intersection merges coplanar boundary faces across
-                        // original owners. Two-set pairs retain their source seams.
-                        boolean_solids::finish_boundary(
-                            b.try_merge_coplanar_polygon_faces_in_groups(
-                                &vec![0; b.faces().len()],
-                                doc.tolerance(),
-                            )?
-                            .unwrap_or(b),
-                            doc.tolerance(),
-                        )?
-                    } else {
-                        boolean_solids::merged(
-                            result.component.brep,
-                            &result.component.face_sources,
-                            doc.tolerance(),
-                        )?
-                    };
-                    let text = result
-                        .geometry_owner
-                        .map(|i| objects[i].geometry_user_text().clone())
-                        .unwrap_or_default();
-                    copies.push((ids[result.owner], Geometry::Brep(brep), text));
-                }
-            } else {
-                let results =
-                    kernel.sets(&refs[..first.len()], &refs[first.len()..], doc.tolerance())?;
-                let mut counts = BTreeMap::new();
-                for result in &results {
-                    *counts.entry(result.maximal_pairs[0][0]).or_insert(0usize) += 1;
-                }
-                for result in results {
-                    let owner = result.maximal_pairs[0][0];
-                    let geometry_owner = result.maximal_pairs.last().unwrap()[0];
-                    let brep =
-                        boolean_solids::merged(result.brep, &result.face_sources, doc.tolerance())?;
-                    copies.push((
-                        ids[owner],
-                        Geometry::Brep(brep),
-                        if counts[&owner] == 1 {
-                            objects[geometry_owner].geometry_user_text().clone()
-                        } else {
-                            BTreeMap::new()
-                        },
-                    ));
-                }
-            }
-            if copies.is_empty() {
-                return Err(CommandError::NothingIntersected);
-            }
-            Ok(copies)
-        };
-        let copies = if common || refs.iter().all(|b| b.is_solid()) {
-            boolean_solids::native::intersection(
-                &refs,
-                &objects,
-                first.len(),
-                common,
-                doc.tolerance(),
-            )?
-        } else {
-            legacy()?
-        };
+        let objects = boolean_solids::operands(doc, &ids, USAGE)?;
+        let refs = boolean_solids::solids(&objects)?;
+        let copies = boolean_solids::native::intersection(
+            &refs,
+            &objects,
+            first.len(),
+            common,
+            doc.tolerance(),
+        )?;
         // First-set picks stay selected through the second phase. Geometry and
         // metadata are completely staged before this transactional model edit.
         doc.select_command_results(ids.iter().copied())?;

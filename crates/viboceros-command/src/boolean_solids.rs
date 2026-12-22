@@ -1,80 +1,72 @@
-//! Shared ID-set parsing and original-face coplanar merging.
+//! Operand admission and result policy shared by B-rep Boolean commands.
 use super::*;
-use viboceros_geometry::{BrepPolyhedralBooleanComponent, BrepSetIntersection};
-mod compound;
+use std::borrow::Cow;
+use viboceros_document::Object;
+
 pub(super) mod native;
+const MAX_OPERANDS: usize = 128;
 
-/// Only an unsupported convex certificate selects the polyhedral path. Work,
-/// arithmetic and output-topology failures are never swallowed as fallbacks.
-#[derive(Clone, Copy)]
-pub(super) enum Kernel {
-    Convex,
-    Polyhedral,
-}
-
-pub(super) fn interactions(
-    breps: &[&Brep],
-    tolerance: Tolerance,
-    include_edges: bool,
-) -> Result<(Kernel, Vec<[usize; 2]>), GeometryError> {
-    let convex = if include_edges {
-        viboceros_geometry::convex_brep_subtraction_interactions(breps)
-    } else {
-        viboceros_geometry::convex_brep_boundary_interactions(breps)
-    };
-    match convex {
-        Ok(pairs) => Ok((Kernel::Convex, pairs)),
-        Err(GeometryError::UnsupportedConvexBrepBoolean { .. }) => {
-            let pairs = if include_edges {
-                viboceros_geometry::polyhedral_brep_subtraction_interactions(breps, tolerance)?
-            } else {
-                viboceros_geometry::polyhedral_brep_boundary_interactions(breps, tolerance)?
-            };
-            Ok((Kernel::Polyhedral, pairs))
-        }
-        Err(error) => Err(error),
+/// Resolve just the requested IDs in one document pass. Keep the original
+/// pick order because it controls both ownership and subtraction order.
+pub(super) fn operands<'a>(
+    doc: &'a Document,
+    ids: &[ObjectId],
+    usage: &'static str,
+) -> Result<Vec<&'a Object>, CommandError> {
+    if ids.len() > MAX_OPERANDS {
+        return Err(GeometryError::BrepBooleanWorkLimit.into());
     }
-}
-
-impl Kernel {
-    pub(super) fn sets(
-        self,
-        first: &[&Brep],
-        second: &[&Brep],
-        tolerance: Tolerance,
-    ) -> Result<Vec<BrepSetIntersection>, GeometryError> {
-        match self {
-            Self::Convex => {
-                viboceros_geometry::intersect_convex_brep_sets(first, second, tolerance)
-            }
-            Self::Polyhedral => {
-                viboceros_geometry::intersect_polyhedral_brep_sets(first, second, tolerance)
-            }
+    let mut requested = ids.iter().map(|&id| (id, None)).collect::<BTreeMap<_, _>>();
+    if requested.len() != ids.len() {
+        return Err(CommandError::Usage(usage));
+    }
+    for object in doc.selectable_objects().chain(doc.selected_objects()) {
+        if let Some(slot) = requested.get_mut(&object.id()) {
+            *slot = Some(object);
         }
     }
+    ids.iter()
+        .map(|id| match requested[id] {
+            Some(object) if ObjectSelectionFilter::SurfaceComponents.accepts_object(object) => {
+                Ok(object)
+            }
+            None if doc.object(*id).is_none() => Err(DocumentError::ObjectNotFound(*id).into()),
+            _ => Err(CommandError::Usage(usage)),
+        })
+        .collect()
 }
 
-pub(super) struct ShellIntersection {
-    pub(super) component: BrepPolyhedralBooleanComponent,
-    pub(super) owner: usize,
-    pub(super) geometry_owner: Option<usize>,
-}
-
-/// Native compound policies stay outside the mathematical geometry API.
-pub(super) fn compound_intersection(
-    breps: &[&Brep],
+/// Only sheet operations need to construct faces from bare surface charts.
+pub(super) fn shapes<'a>(
+    objects: &[&'a Object],
     tolerance: Tolerance,
-    first_count: usize,
-    kernel: Kernel,
-) -> Result<Option<Vec<ShellIntersection>>, GeometryError> {
-    if breps
+) -> Result<Vec<Cow<'a, Brep>>, CommandError> {
+    objects
         .iter()
-        .all(|b| b.edge_connected_face_components().len() == 1)
-        && (breps.len() != 2 || matches!(kernel, Kernel::Convex))
-    {
-        return Ok(None);
+        .map(|object| match object.geometry() {
+            Geometry::Brep(b) => Ok(Cow::Borrowed(b)),
+            Geometry::NurbsSurface(s) => {
+                Ok(Cow::Owned(Brep::try_surface_face(s.clone(), tolerance)?))
+            }
+            _ => Err(CommandError::Usage("Surface or polysurface required")),
+        })
+        .collect()
+}
+
+pub(super) fn solids<'a>(objects: &[&'a Object]) -> Result<Vec<&'a Brep>, CommandError> {
+    if objects.len() > MAX_OPERANDS {
+        return Err(GeometryError::BrepBooleanWorkLimit.into());
     }
-    compound::sets(breps, first_count, tolerance).map(Some)
+    objects
+        .iter()
+        .map(|object| match object.geometry() {
+            Geometry::Brep(b) => Ok(b),
+            _ => Err(viboceros_smlib::Error::Kernel(
+                "Import requires a closed manifold B-rep".into(),
+            )
+            .into()),
+        })
+        .collect()
 }
 
 #[cfg(test)]

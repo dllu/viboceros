@@ -76,26 +76,14 @@ impl BooleanUnionCommand {
         if sources.len() < 2 {
             return Err(CommandError::BooleanUnionRequiresTwoObjects);
         }
-        let breps = sources
-            .iter()
-            .map(|o| match o.geometry() {
-                Geometry::Brep(brep) => Ok(brep.clone()),
-                Geometry::NurbsSurface(surface) => {
-                    Brep::try_surface_face(surface.clone(), document.tolerance())
-                }
-                _ => unreachable!("surface selection filter"),
-            })
-            .collect::<Result<Vec<_>, GeometryError>>()?;
-        let refs = breps.iter().collect::<Vec<_>>();
-        let (copies, consumed) = {
-            let result = boolean_solids::native::union(
+        let refs = boolean_solids::solids(&sources)?;
+        let boolean_solids::native::UnionOutput { copies, consumed } =
+            boolean_solids::native::union(
                 &refs,
                 &sources,
                 options.merge_coplanar,
                 document.tolerance(),
             )?;
-            (result.copies, result.consumed)
-        };
         let all_sources = sources.iter().map(|o| o.id()).collect::<Vec<_>>();
         // Construction, merging and metadata staging have finished before edits.
         let outputs = document.copy_object_pieces_with_metadata_into_source_groups(copies)?;

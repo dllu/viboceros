@@ -124,7 +124,7 @@ pub(super) fn split(
         let mut target_outputs = Vec::new();
         let mut total = 0.;
         for piece in pieces {
-            let brep = piece.solid.to_brep(tolerance)?;
+            let brep = piece.solid.to_boolean_brep(tolerance)?;
             total += brep.signed_volume(tolerance)?;
             target_outputs.push((
                 target,

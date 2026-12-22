@@ -1038,8 +1038,17 @@ impl Solid {
 
     /// Align UV endpoints at shared vertices after sewing or cutting. Every
     /// changed trim must stay within tolerance along its entire spatial image.
-    pub fn to_brep_with_stitched_uv_joints(&self, tolerance: Tolerance) -> Result<Brep, Error> {
+    pub(super) fn to_brep_with_stitched_uv_joints(
+        &self,
+        tolerance: Tolerance,
+    ) -> Result<Brep, Error> {
         self.export_brep(tolerance, None, JointClosure::Stitch)
+    }
+
+    /// Preserve Boolean partitions and close visible UV gaps at shared
+    /// vertices when the entire adjusted trim image can be certified.
+    pub fn to_boolean_brep(&self, tolerance: Tolerance) -> Result<Brep, Error> {
+        self.export_brep(tolerance, None, JointClosure::Boolean)
     }
 
     fn export_brep(
@@ -1166,10 +1175,19 @@ impl Solid {
                     trims
                 };
                 let trims = close_pole_gaps(&surface, &vertices, trims, tolerance)?;
-                let trims = if matches!(joint_closure, JointClosure::Stitch) {
-                    joints::close_stitched_joints(&surface, &edges, trims, tolerance)?
-                } else {
-                    trims
+                let trims = match joint_closure {
+                    JointClosure::Stitch | JointClosure::Boolean => {
+                        // Boolean output can contain thousands of sub-ulp
+                        // round trips. Preserve these native trims below the
+                        // absolute UV threshold used by 3DM loop validation.
+                        let floor = if matches!(joint_closure, JointClosure::Boolean) {
+                            1e-10
+                        } else {
+                            0.
+                        };
+                        joints::close_stitched_joints(&surface, &edges, trims, tolerance, floor)?
+                    }
+                    _ => trims,
                 };
                 loops.push(BrepLoop::try_new(
                     if loop_data.inner != 0 {
@@ -1191,4 +1209,5 @@ enum JointClosure {
     Preserve,
     Roundoff,
     Stitch,
+    Boolean,
 }

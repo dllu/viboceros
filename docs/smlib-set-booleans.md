@@ -1,13 +1,11 @@
 # Native union and intersection
 
-Linux builds route BooleanUnion directly through
-the [SMLib bridge](smlib-import.md) for closed planar and curved solids. The old
-Rust Union adapter and shell participation helpers are compiled only without
-that feature. Common BooleanIntersection enters SMLib directly; two-set
-Intersection also does so for closed operands. Open two-set inputs retain the
-qualified Rust path. All native
-failures propagate before document changes. Open sheets remain unsupported by
-the native adapter.
+BooleanUnion, BooleanDifference and BooleanIntersection use the
+[SMLib bridge](smlib-import.md) for all closed planar and curved solids.
+Common and two-set intersections use the same operand admission and
+validation. These commands reject open sheets. BooleanSplit and Boolean2Objects
+have separate finite planar sheet operations. All edits are staged before
+changing document geometry.
 
 ## Union staging
 
@@ -46,8 +44,6 @@ queries. Strict enclosures do not supply metadata; a smaller replacing input
 takes ownership. Equal intermediate regions fail, and some original boundary
 interaction must occur for the command to succeed. The first surviving owner
 supplies attributes and the last supplies geometry user text for one output.
-The old Rust common reducer and compound-common implementation are compiled only
-without the native feature.
 
 Ordinary two-set intersections construct original pair regions and use kernel
 set coverage to select maximal contributors. Compound inputs preprocess each

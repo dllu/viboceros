@@ -2,6 +2,7 @@
 use super::*;
 use crate::boolean_solids::native::{Output, imports, parts, shells};
 use std::borrow::Cow;
+use std::rc::Rc;
 use viboceros_smlib::{BooleanOperation, Solid};
 pub(super) fn difference(
     breps: &[&Brep],
@@ -16,17 +17,17 @@ pub(super) fn difference(
         let cutters = &native[targets.len()..];
         let mut active = vec![false; cutters.len()];
         let mut faces = Vec::new();
-        for (component, boundary) in shells(breps[index], &native[index], tolerance)? {
+        for boundary in shells(breps[index], &native[index], tolerance)? {
             // Participation is decided per original boundary, including voids.
             let mut participates = false;
             for (i, cutter) in cutters.iter().enumerate() {
-                if boundary.boundary_contact(cutter, tolerance)? {
+                if boundary.solid.boundary_contact(cutter, tolerance)? {
                     active[i] = true;
                     participates = true;
                 }
             }
             if participates {
-                faces.extend(component);
+                faces.extend(boundary.faces);
             }
         }
         if faces.is_empty() {
@@ -48,69 +49,26 @@ pub(super) fn difference(
             None
         };
         let input = subset.as_ref().unwrap_or(&native[index]);
-        let original = participating.signed_volume(tolerance)?;
-        if original <= 0. {
-            return Err(viboceros_smlib::Error::Kernel(
-                "Subtraction requires outward material boundaries".into(),
-            )
-            .into());
-        }
-        let mut result = None;
-        for (i, cutter) in cutters.iter().enumerate() {
-            // Command participation is decided against the original boundary,
-            // so a previous cut cannot activate a strictly interior cutter.
-            if !active[i] {
-                continue;
-            }
-            let removed = input.boolean(cutter, BooleanOperation::Difference)?;
-            if removed.is_empty()?
-                && cutter
-                    .boolean(input, BooleanOperation::Difference)?
-                    .is_empty()?
-            {
-                return Err(viboceros_smlib::Error::Kernel(
-                    "Coincident subtraction operands are unsupported".into(),
-                )
-                .into());
-            }
-            changed = true;
-            let source = result.as_ref().unwrap_or(input);
-            let next = if result.is_none() {
-                removed
-            } else {
-                source.boolean(cutter, BooleanOperation::Difference)?
-            };
-            let empty = next.is_empty()?;
-            result = Some(next);
-            if empty {
-                break;
-            }
-        }
-        let result = result.expect("participating shell has an original interacting cutter");
-        if result.is_empty()? {
-            changed = true;
+        changed = true;
+        let Some(result) = subtract(input, cutters, &active)? else {
             continue;
-        }
-        let parts = parts(&result, tolerance)?;
-        let volume = parts
-            .iter()
-            .map(|part| part.signed_volume(tolerance))
-            .collect::<Result<Vec<_>, _>>()?
-            .into_iter()
-            .sum::<f64>();
+        };
+        let original = input.volume(1e-10)?;
+        let volume = result.volume(1e-10)?;
         let scale = participating
             .bounds()
             .min()
             .distance_to(participating.bounds().max())?;
         let epsilon = tolerance.absolute() * scale * scale + tolerance.relative() * original.abs();
-        if volume > original + epsilon {
+        if original <= 0. || volume <= 0. || volume > original + epsilon {
             return Err(viboceros_smlib::Error::Kernel(
-                "Subtraction increased target volume".into(),
+                "Invalid material volume after subtraction".into(),
             )
             .into());
         }
         // A small volume difference does not establish geometric equality:
         // a narrow through-hole can have arbitrarily small removed volume.
+        let parts = parts(&result, tolerance)?;
         let text = if parts.len() == 1 {
             objects[index].geometry_user_text().clone()
         } else {
@@ -124,6 +82,42 @@ pub(super) fn difference(
         return Err(CommandError::NothingSubtracted);
     }
     Ok(outputs)
+}
+
+/// Cut in pick order using only cutters that touched an original boundary.
+/// An empty remainder still needs an equality test against the *original*.
+/// Otherwise a surviving point already proves the cutter did not cover it.
+fn subtract(
+    input: &Solid,
+    cutters: &[Rc<Solid>],
+    active: &[bool],
+) -> Result<Option<Solid>, CommandError> {
+    let mut remainder = None;
+    for (cutter, &used) in cutters.iter().zip(active) {
+        if !used {
+            continue;
+        }
+        let source = remainder.as_ref().unwrap_or(input);
+        let next = source.boolean(cutter, BooleanOperation::Difference)?;
+        if next.is_empty()? {
+            if (remainder.is_none()
+                || input
+                    .boolean(cutter, BooleanOperation::Difference)?
+                    .is_empty()?)
+                && cutter
+                    .boolean(input, BooleanOperation::Difference)?
+                    .is_empty()?
+            {
+                return Err(viboceros_smlib::Error::Kernel(
+                    "Coincident subtraction operands are unsupported".into(),
+                )
+                .into());
+            }
+            return Ok(None);
+        }
+        remainder = Some(next);
+    }
+    Ok(remainder)
 }
 
 #[cfg(test)]
@@ -150,6 +144,28 @@ mod tests {
         doc.clear_history().unwrap();
         (doc, ids)
     }
+    #[test]
+    fn last_cutter_can_consume_remainder_but_not_duplicate_original() {
+        let t = Tolerance::DEFAULT;
+        let frame =
+            Frame3::try_from_normal(point(0., 0., 0.), Vector3::try_new(0., 0., 1.).unwrap(), t)
+                .unwrap();
+        let block = |range| {
+            let b = Brep::try_box(frame, [range, [0., 2.], [0., 2.]], t).unwrap();
+            Rc::new(Solid::from_brep(&b, t).unwrap())
+        };
+        let stock = block([0., 2.]);
+        let left = block([0., 1.]);
+        let right = block([1., 2.]);
+        assert!(
+            subtract(&stock, &[left.clone(), right], &[true, true])
+                .unwrap()
+                .is_none()
+        );
+        let result = subtract(&stock, &[left, block([0., 2.])], &[true, true]);
+        assert!(matches!(result, Err(error) if error.to_string().contains("Coincident")));
+    }
+
     #[test]
     fn curved_difference_keeps_metadata_groups_and_one_undo() {
         for (delete, cutters) in [(true, true), (true, false), (false, true)] {

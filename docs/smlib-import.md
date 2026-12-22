@@ -12,12 +12,14 @@ their active domain; the adapter retains the exact active endpoints and interior
 knots. Source objects keep their original definitions. Imported modeling copies
 can have different control counts and exterior knots.
 
-Connected shells receive separate paired native shells and regions. Their
-signed Rust volumes establish boundary sense. Native face intersections reject
+Connected shells receive separate paired native shells and regions. For one
+shell, SMLib checks signed volume directly on the imported solid. Multiple
+shells use individual signed volumes in Rust to establish boundary sense.
+Native face intersections reject
 crossing/touching components; point classification establishes parent containment.
 The importer nests shells, alternates material/void flags, and rejects sense
 inconsistent with nesting. Errors propagate. Work is bounded to 128 components
-and 65,536 face-pair checks.
+and 65,536 candidate face-pair checks after spatial indexing.
 
 Regressions cover primitives, ten previously qualified CAD artifacts, cavities,
 disconnected solids, a nested material island, repeated follow-up cuts, invalid
@@ -26,11 +28,11 @@ material/void census and subsequent operations as well as geometry round trips.
 An early one-shell prototype passed volume checks but failed a follow-up cut;
 the final explicit region graph retains that regression.
 
-## Enable the application path
+## Build and run
 
 ```sh
 GIT_LFS_SKIP_SMUDGE=1 git submodule update --init third_party/usd-brep
-CMAKE_BUILD_PARALLEL_LEVEL=10 cargo run --release
+CMAKE_BUILD_PARALLEL_LEVEL=1 cargo run --release -j1
 ```
 
 Compiler, CMake and system TBB requirements are in the [bridge guide](smlib-bridge.md).
@@ -47,6 +49,10 @@ Inactive detached shells and unopened cavities are omitted from replacements,
 matching the saved Rhino compound workflows. Retained shells are transferred
 without fitting and SMLib owns all cutting and material-body extraction. Native
 input boundary validation also checks adjacent faces before any Boolean work.
+A crossing diagnostic identifies the input and native face indices. On export,
+a visible gap between adjacent trims at one vertex can be closed when the
+adjusted trim stays within tolerance along its entire spatial edge. Unproved
+edits are discarded. Gaps below 1e-10 in UV retain the original native trims.
 
 Native operands and outputs are prepared before document changes. Inputs are
 copied, and failures preserve geometry and history. Complete removal succeeds
@@ -55,8 +61,9 @@ cavities with their body. Results reuse existing metadata, grouping, selection,
 deletion options and one-step undo. Single results retain geometry user text;
 split results clear it according to the existing policy.
 
-Final volumes are independently integrated in Rust and checked against the
-participating input, with dimensional document tolerance. The full original
+SMLib integrates the participating input and output volumes for comparison
+within dimensional document tolerance. If kernel quadrature cannot converge,
+the adapter can integrate the corresponding Rust B-rep. The full original
 volume cannot authorize that check when the command omits an unopened cavity.
 Eligible operations retain the validated kernel result even when removed volume
 is below that tolerance: small volume alone cannot establish unchanged geometry.

@@ -1,6 +1,5 @@
 //! BooleanDifference document policies with a native solid backend.
 use super::*;
-use std::borrow::Cow;
 
 mod native;
 #[cfg(test)]
@@ -73,39 +72,8 @@ impl BooleanDifferenceCommand {
             return Err(CommandError::Usage(USAGE));
         };
         let ids = first.iter().chain(&second).copied().collect::<Vec<_>>();
-        if ids.iter().collect::<BTreeSet<_>>().len() != ids.len() {
-            return Err(CommandError::Usage(USAGE));
-        }
-        if ids.len() > 128 {
-            return Err(GeometryError::BrepBooleanWorkLimit.into());
-        }
-        let eligible = doc
-            .selectable_objects()
-            .chain(doc.selected_objects())
-            .filter(|o| ObjectSelectionFilter::SurfaceComponents.accepts_object(o))
-            .map(|o| o.id())
-            .collect::<BTreeSet<_>>();
-        let objects = ids
-            .iter()
-            .map(|&id| {
-                let o = doc.object(id).ok_or(DocumentError::ObjectNotFound(id))?;
-                if !eligible.contains(&id) {
-                    return Err(CommandError::Usage(USAGE));
-                }
-                Ok(o)
-            })
-            .collect::<Result<Vec<_>, CommandError>>()?;
-        let breps = objects
-            .iter()
-            .map(|o| match o.geometry() {
-                Geometry::Brep(b) => Ok(Cow::Borrowed(b)),
-                Geometry::NurbsSurface(s) => {
-                    Brep::try_surface_face(s.clone(), doc.tolerance()).map(Cow::Owned)
-                }
-                _ => unreachable!("surface filter"),
-            })
-            .collect::<Result<Vec<_>, GeometryError>>()?;
-        let refs = breps.iter().map(Cow::as_ref).collect::<Vec<_>>();
+        let objects = boolean_solids::operands(doc, &ids, USAGE)?;
+        let refs = boolean_solids::solids(&objects)?;
         let copies = native::difference(&refs, &objects, &first, doc.tolerance())?;
         // Successful full removal has no copies; it still consumes accepted inputs.
         doc.select_command_results(ids.iter().copied())?;

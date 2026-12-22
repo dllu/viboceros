@@ -45,6 +45,7 @@ pub(super) fn close_stitched_joints(
     edges: &[BrepEdge],
     mut trims: Vec<BrepTrim>,
     tolerance: Tolerance,
+    floor: f64,
 ) -> Result<Vec<BrepTrim>, Error> {
     let local = [surface.domain_u(), surface.domain_v()].map(|d| (d.end() - d.start()) / 128.);
     for i in 0..trims.len() {
@@ -57,10 +58,9 @@ pub(super) fn close_stitched_joints(
             continue;
         }
         let (end, start) = (a.curve().end_point()?, b.curve().start_point()?);
-        if end == start
-            || (end.x() - start.x()).abs() > local[0]
-            || (end.y() - start.y()).abs() > local[1]
-        {
+        let dx = (end.x() - start.x()).abs();
+        let dy = (end.y() - start.y()).abs();
+        if dx.max(dy) <= floor || dx > local[0] || dy > local[1] {
             continue;
         }
         if let Some(updated) =
@@ -216,7 +216,7 @@ mod tests {
     fn stitch_recovers_a_local_joint_beyond_coordinate_roundoff() {
         let (surface, edges, trims) = fixture(1., 5e-6);
         let tolerance = Tolerance::try_new(1e-3, 1e-12, 1e-6).unwrap();
-        let output = close_stitched_joints(&surface, &edges, trims, tolerance).unwrap();
+        let output = close_stitched_joints(&surface, &edges, trims, tolerance, 0.).unwrap();
         assert_eq!(
             output[0].curve().end_point().unwrap(),
             output[1].curve().start_point().unwrap()

@@ -203,12 +203,9 @@ fn inconsistent_raw_compound_orientation_is_rejected_during_staging() {
     let a = shape("cavity").reversed();
     let b = shape("cross");
     let before = (a.clone(), b.clone());
-    let result = compound_intersection(&[&a, &b], Tolerance::DEFAULT, 1, Kernel::Polyhedral);
+    let result = native::imports(&[&a, &b], Tolerance::DEFAULT);
     assert!(
-        matches!(
-            &result,
-            Err(GeometryError::UnsupportedPolyhedralBrepBoolean { .. })
-        ),
+        matches!(result, Err(CommandError::NativeSmlib(_))),
         "raw orientation must be rejected"
     );
     assert_eq!((a, b), before);
