@@ -892,6 +892,60 @@ impl Solid {
         Ok(counts)
     }
 
+    /// Compute signed volume for one closed shell without requiring its
+    /// outward orientation in advance. The temporary shell cannot escape as
+    /// a material solid. Compound boundaries require a separate nesting plan.
+    pub fn signed_shell_volume(brep: &Brep, tolerance: Tolerance) -> Result<f64, Error> {
+        if !brep.is_solid() || brep.edge_connected_face_components().len() != 1 {
+            return Err(Error::Kernel("Expected one closed manifold shell".into()));
+        }
+        let (solid, _) =
+            Self::import_components(brep, tolerance, &vec![0; brep.faces().len()], &[0])?;
+        solid.shell_volume(brep, tolerance)
+    }
+
+    fn shell_volume(&self, source: &Brep, tolerance: Tolerance) -> Result<f64, Error> {
+        // A native quadrature refusal can still be checked directly on
+        // the original validated trims without a lossy round trip.
+        match self.integrated_volume(1e-9)? {
+            Some(volume) => Ok(volume),
+            None => Ok(source.signed_volume(tolerance)?),
+        }
+    }
+
+    fn import_components(
+        brep: &Brep,
+        tolerance: Tolerance,
+        components: &[usize],
+        inward: &[c_int],
+    ) -> Result<(Self, Vec<usize>), Error> {
+        debug_assert_eq!(components.len(), brep.faces().len());
+        let mut pointer = std::ptr::null_mut();
+        let mut parents = vec![usize::MAX; inward.len()];
+        // Payload arrays remain live through the shared synchronous importer.
+        with_brep_view(brep, false, |view| {
+            call(|error, capacity| unsafe {
+                vb_solid_from_brep_plan(
+                    view,
+                    tolerance.absolute(),
+                    components.as_ptr(),
+                    inward.len(),
+                    inward.as_ptr(),
+                    parents.as_mut_ptr(),
+                    parents.len(),
+                    &mut pointer,
+                    error,
+                    capacity,
+                )
+            })
+        })?;
+        let solid = Self {
+            handle: NonNull::new(pointer).ok_or(Error::InvalidOutput)?,
+            _thread_local: PhantomData,
+        };
+        Ok((solid, parents))
+    }
+
     /// Import validated, closed NURBS topology without fitting or healing.
     pub fn from_brep(brep: &Brep, tolerance: Tolerance) -> Result<Self, Error> {
         Self::from_brep_with_regions(brep, tolerance).map(|(solid, _)| solid)
@@ -942,36 +996,9 @@ impl Solid {
                 components[face] = index;
             }
         }
-        let mut pointer = std::ptr::null_mut();
-        let mut parents = vec![usize::MAX; parts.len()];
-        // Payload arrays remain live through the shared synchronous importer.
-        with_brep_view(brep, false, |view| {
-            call(|error, capacity| unsafe {
-                vb_solid_from_brep_plan(
-                    view,
-                    tolerance.absolute(),
-                    components.as_ptr(),
-                    parts.len(),
-                    inward.as_ptr(),
-                    parents.as_mut_ptr(),
-                    parents.len(),
-                    &mut pointer,
-                    error,
-                    capacity,
-                )
-            })
-        })?;
-        let solid = Self {
-            handle: NonNull::new(pointer).ok_or(Error::InvalidOutput)?,
-            _thread_local: PhantomData,
-        };
+        let (solid, parents) = Self::import_components(brep, tolerance, &components, &inward)?;
         if parts.len() == 1 {
-            // A native quadrature refusal can still be checked directly on
-            // the original validated trims without a lossy round trip.
-            let volume = match solid.integrated_volume(1e-9)? {
-                Some(volume) => volume,
-                None => brep.signed_volume(tolerance)?,
-            };
+            let volume = solid.shell_volume(brep, tolerance)?;
             if volume <= 0. {
                 return Err(Error::Kernel(
                     "Imported outer shell must have positive signed volume".into(),

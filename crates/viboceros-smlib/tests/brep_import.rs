@@ -263,10 +263,13 @@ fn open_shells_and_touching_components_are_rejected_without_poisoning_context() 
 #[test]
 fn inconsistent_shell_sense_is_rejected() {
     let mut source = Brep::try_box(frame(), [[0., 2.]; 3], Tolerance::DEFAULT).unwrap();
+    assert!((Solid::signed_shell_volume(&source, Tolerance::DEFAULT).unwrap() - 8.).abs() < 1e-10);
     source.reverse_orientation();
+    assert!((Solid::signed_shell_volume(&source, Tolerance::DEFAULT).unwrap() + 8.).abs() < 1e-10);
     assert!(Solid::from_brep(&source, Tolerance::DEFAULT).is_err());
     let outer = Brep::try_box(frame(), [[0., 10.]; 3], Tolerance::DEFAULT).unwrap();
     let inner = Brep::try_box(frame(), [[2., 8.]; 3], Tolerance::DEFAULT).unwrap();
     let invalid = Brep::try_disjoint_union(vec![outer, inner], Tolerance::DEFAULT).unwrap();
+    assert!(Solid::signed_shell_volume(&invalid, Tolerance::DEFAULT).is_err());
     assert!(Solid::from_brep(&invalid, Tolerance::DEFAULT).is_err());
 }

@@ -235,7 +235,7 @@ enum CapOrientationAction {
 fn orientation_action(
     capped: &Brep,
     tolerance: Tolerance,
-) -> Result<CapOrientationAction, GeometryError> {
+) -> Result<CapOrientationAction, CommandError> {
     Ok(match capped.solid_orientation()? {
         BrepSolidOrientation::Inward => CapOrientationAction::Reverse,
         BrepSolidOrientation::Outward | BrepSolidOrientation::NotSolid => {
@@ -245,7 +245,7 @@ fn orientation_action(
             // The exact classifier does not yet cover all curved faces. Keep
             // the numerical volume fallback for a single connected shell only.
             // This is not an exact orientation certificate or a validity test.
-            if capped.signed_volume(tolerance)? < 0.0 {
+            if viboceros_smlib::Solid::signed_shell_volume(capped, tolerance)? < 0.0 {
                 CapOrientationAction::Reverse
             } else {
                 CapOrientationAction::Preserve
