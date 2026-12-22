@@ -62,7 +62,6 @@ for [polycurve leaves and B-rep edges](../nested-rational-3dm.md).
 
 ```sh
 cargo test -p viboceros-command --test delete_subcurve
-cargo test -p viboceros-command --test delete_subcurve
 cargo test -p viboceros app::tests::delete_subcurve
 ```
 

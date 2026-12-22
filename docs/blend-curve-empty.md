@@ -21,8 +21,8 @@ portions, joins with Trim disabled and short nonzero trims. The corpus includes
 stations. Native reports `Nothing` with success=false after accepted blends;
 the document changes establish acceptance.
 
-Command and windowless UI replays run in portable and native-smlib builds. They
-check NURBS coefficients, samples, normalized derivatives, attributes, source
+The archived command and windowless UI replays covered both former builds.
+They checked NURBS coefficients, samples, normalized derivatives, attributes, source
 identity, selection, undo/redo and 3DM round trips. Geometry and normalized
 derivative gates are 1e-6; parameter domains use the existing 2e-6 absolute floor
 and 1e-8 relative length tolerance. Maximum geometry and normalized derivative

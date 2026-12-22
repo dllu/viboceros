@@ -181,7 +181,6 @@ cargo test -p viboceros-command --test surface_curve_offset_native -- --nocaptur
 cargo test -p viboceros-command --test surface_curve_offset_native
 cargo test -p viboceros-command --lib surface_curve_offset
 cargo test -p viboceros --bin viboceros surface_curve_offset
-cargo test -p viboceros --bin viboceros surface_curve_offset
 python3 -m unittest tools.rhino_oracle.test_surface_offset_command
 tools/rhino_oracle/run_headless.sh exec python3 -m tools.rhino_oracle.generate_surface_offset_command --corners
 tools/rhino_oracle/run_headless.sh exec python3 -m tools.rhino_oracle.generate_surface_curve_offset --corners

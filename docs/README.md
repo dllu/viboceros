@@ -9,6 +9,7 @@
 - [Command reference and examples](commands/README.md): modeling, editing and analysis.
 - [File formats](file-formats.md): 3DM, STL and STEP capabilities and limitations.
 - [Headless Python modeling](python.md) covers scripting, selection, and view captures.
+- [Modeling The Part](the-part.md) covers the cage, ribbed housing and measured bore.
 
 ## Development
 

@@ -47,5 +47,4 @@ from numerical matches. Adaptive Loft Refit joining remains unfinished.
 ```sh
 cargo test -p viboceros-geometry --lib knot_reduction
 cargo test -p viboceros-oracle --test knot_reduction_native
-cargo test -p viboceros-oracle --test knot_reduction_native
 ```

@@ -45,7 +45,6 @@ separate continuous-error certificate or a kernel performance benchmark.
 
 ```sh
 cargo test -p viboceros-command --test modify_radius
-cargo test -p viboceros-command --test modify_radius
 cargo test -p viboceros app::tests::modify_radius
 ```
 

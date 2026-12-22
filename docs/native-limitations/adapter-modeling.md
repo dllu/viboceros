@@ -188,9 +188,8 @@
   adapter for uniform open and periodic targets. Periodic columns are aligned
   with Greville stations, then both rows and columns alternate the two ends of
   the cycle, keeping a band no wider than `2 * degree + 1`. The adapter restores
-  the original control order, weights and repeated periodic controls. This
-  removes the custom open elimination and Fourier solve from native command,
-  preview and oracle paths; portable builds retain them. The existing degree
+  the original control order, weights and repeated periodic controls. Commands,
+  previews and the oracle share this implementation. The existing degree
   1–11 and 1,000-point ceilings remain. Fresh Rhino capture, continuous fit
   error and performance relative to Rhino remain unqualified. See
   [native Rebuild](../smlib-curve-rebuild.md).

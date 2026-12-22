@@ -39,7 +39,6 @@ cargo test -p viboceros-geometry --lib brep::loft
 cargo test -p viboceros-geometry --test loft_orientation_native
 cargo test -p viboceros app::tests::loft_options
 cargo test -p viboceros-oracle --test loft_splitting_native
-cargo test -p viboceros-oracle --test loft_splitting_native
 cargo test -p viboceros app::tests::loft_splitting_native
 ```
 

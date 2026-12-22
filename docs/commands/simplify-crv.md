@@ -41,7 +41,6 @@ Undo/Redo. Shared native 3dm sources preserve the actual inputs.
 
 ```sh
 cargo test -p viboceros-command --test simplify_curves
-cargo test -p viboceros-command --test simplify_curves
 cargo test -p viboceros app::tests::simplify_curve
 cargo test -p viboceros-geometry --lib curve_simplify
 ```

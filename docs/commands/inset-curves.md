@@ -74,6 +74,5 @@ output are described in [output modes](inset-outputs.md).
 
 ```sh
 cargo test -p viboceros-oracle --test inset_surface --test inset_loose
-cargo test -p viboceros-oracle --test inset_surface --test inset_loose
 python3 -m unittest tools.rhino_oracle.test_inset_planar_curves tools.rhino_oracle.test_inset_loose
 ```

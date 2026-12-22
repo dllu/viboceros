@@ -28,8 +28,7 @@ The `curve_interpolate_geometry` operation accepts `points`, `degree`,
 and optional `start_tangent`/`end_tangent` vectors. It compares complete SDK-style
 curve definitions; the 30-case fixture currently has portable/native evidence
 with fresh Rhino capture pending. See [point interpolation qualification](../smlib-curve-interpolation.md).
-The existing `curve_rebuild_geometry` operation now selects the native backend
-in `native-smlib` builds. `curve_rebuild_native.json` exercises all degrees,
+`curve_rebuild_geometry` uses SMLib. `curve_rebuild_native.json` exercises all degrees,
 odd/even closed counts and the public point limit; its portable-reference and
 SDK-capture status are recorded in [Rebuild qualification](../smlib-curve-rebuild.md).
 Surface Rebuild also selects the native backend. The
@@ -41,8 +40,8 @@ and `refit` for direct Viboceros control/Refit comparisons. Rhino references for
 these modes use retained bounded command captures; the installed RhinoCommon
 API exposes only sampled tween construction. See
 [native TweenSurfaces](../smlib-surface-tween.md).
-The existing `curve_fit_geometry` operation selects native fixed-row fitting
-with `native-smlib`. The 50-case `curve_fit_native.json` corpus compares that
+`curve_fit_geometry` uses native fixed-row fitting.
+The 50-case `curve_fit_native.json` corpus compares that
 producer with the saved portable implementation; fresh SDK capture remains
 pending. See [native fitting qualification](../smlib-curve-fit.md).
 `curve_tween_geometry` also selects native sampled-source interpolation.
@@ -51,7 +50,7 @@ boundary; see [native TweenCurves sampling](../smlib-curve-tween.md).
 `piecewise_degree_elevation.json` probes exact native curve and tensor elevation
 across full-order breaks. Its reference uses independent rational Bernstein
 coefficients; see [piecewise qualification](../smlib-piecewise-elevation.md).
-`curve_match_geometry` selects native structural preparation with `native-smlib`.
+`curve_match_geometry` uses native structural preparation.
 The retained 160-case corpus compares complete outputs with the pre-change
 producer and Rhino captures, preserving the known boundary-tail discrepancy;
 see [native Match qualification](../smlib-curve-match.md).

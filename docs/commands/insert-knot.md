@@ -71,7 +71,6 @@ samples do not certify a continuous error bound.
 ```sh
 cargo test -p viboceros-command --test insert_knot_command
 cargo test -p viboceros app::tests::insert_
-cargo test -p viboceros app::tests::insert_
 python3 -m unittest tools.rhino_oracle.test_insert_knot_command
 tools/rhino_oracle/run_headless.sh exec python3 -m tools.rhino_oracle.generate_insert_knot_command
 tools/rhino_oracle/run_headless.sh exec python3 -m tools.rhino_oracle.generate_insert_knot_followup

@@ -82,7 +82,6 @@ high-DPI pixel parity and general performance remain unqualified.
 
 ```sh
 cargo test -p viboceros-command --test remove_knot_command
-cargo test -p viboceros-command --test remove_knot_command
 cargo test -p viboceros app::tests::remove_knot
 python3 -m unittest tools.rhino_oracle.test_remove_knot_command
 tools/rhino_oracle/run_headless.sh exec python3 -m tools.rhino_oracle.generate_remove_knot_command
