@@ -81,6 +81,18 @@ class PythonSolidTests(unittest.TestCase):
                     body, = model.objects()
                     self.assertEqual(check(model, body), expected)
 
+    def test_cage_windows_and_ball_corners_reopen_as_editable_step(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory, "cage.step")
+            with Session() as model:
+                expected = check(model, build(model, "cage"))
+                model.export(path, native_step=True)
+            with Session() as model:
+                model.run("Tolerance Absolute=0.00002")
+                model.import_file(path, native_step=True)
+                body, = model.objects()
+                self.assertEqual(check(model, body), expected)
+
 
 if __name__ == "__main__":
     unittest.main()
