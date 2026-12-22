@@ -19,7 +19,7 @@ size_t vb_merge_coplanar_faces(SmBrep &brep, double tolerance, double angle_tole
                                const std::vector<SmFace*> *selected, bool region) {
     SmTArray<SmFace*> faces;
     brep.GetFaces(faces);
-    require(faces.GetSize()>0 && faces.GetSize()<=362,"Coplanar merge face resource limit");
+    require(faces.GetSize()>0,"Empty coplanar merge input");
     std::unordered_set<const SmFace*> requested;
     if (selected) {
         require(selected->size()==(region?1U:2U),"Select two faces or one region seed");
@@ -34,7 +34,7 @@ size_t vb_merge_coplanar_faces(SmBrep &brep, double tolerance, double angle_tole
     }
     std::vector<Plane> anchors;
     std::unordered_map<const SmFace*,size_t> groups;
-    size_t controls=0;
+    size_t controls=0, comparisons=0;
     for (ULONG i=0;i<faces.GetSize();++i) {
         auto *surface=faces[i]->GetSurface();
         if (!surface->IsKindOf(SmBSplineSurface_TYPE)) continue;
@@ -65,6 +65,7 @@ size_t vb_merge_coplanar_faces(SmBrep &brep, double tolerance, double angle_tole
         if (!planar) continue;
         size_t group=anchors.size();
         for (size_t g=0;g<anchors.size();++g) {
+            require(++comparisons<=65536,"Coplanar plane comparison limit");
             const auto &a=anchors[g];
             const auto cross=a.normal*plane.normal;
             const double angle=std::atan2(cross.Length(),std::abs(a.normal.Dot(plane.normal)));
@@ -81,6 +82,7 @@ size_t vb_merge_coplanar_faces(SmBrep &brep, double tolerance, double angle_tole
     }
     SmTArray<SmEdge*> edges,keep;
     brep.GetEdges(edges);
+    std::unordered_set<const SmEdge*> protected_edges;
     std::unordered_set<const SmFace*> connected;
     if (selected && region) {
         const auto seed=groups.find((*selected)[0]);
@@ -109,7 +111,11 @@ size_t vb_merge_coplanar_faces(SmBrep &brep, double tolerance, double angle_tole
                 ? connected.count(adjacent[0]) && connected.count(adjacent[1])
                 : requested.count(adjacent[0]) && requested.count(adjacent[1]));
         }
-        if (!merge) keep.Add(edges[i]); else ++eligible;
+        if (merge) ++eligible;
+        else {
+            keep.Add(edges[i]);
+            protected_edges.insert(edges[i]);
+        }
     }
     if (!eligible) return 0;
     vb_validate_boundary_intersections(brep,tolerance,true);
@@ -121,8 +127,7 @@ size_t vb_merge_coplanar_faces(SmBrep &brep, double tolerance, double angle_tole
         vertices[i]->GetEdges(incident);
         bool protected_vertex=vertices[i]->IsLoopVertex();
         for (ULONG e=0;e<incident.GetSize()&&!protected_vertex;++e) {
-            ULONG index=0;
-            protected_vertex=keep.FindElement(incident[e],index);
+            protected_vertex=protected_edges.count(incident[e])!=0;
         }
         if (protected_vertex) keep_vertices.Add(vertices[i]);
     }

@@ -50,9 +50,10 @@ tolerance 1e-9 and angular tolerance 1e-10. API output and command interaction
 are separate qualification scopes; full native UI parity remains unproven.
 
 Adjacent pillow faces qualify both an allowed shared perimeter and four interior
-crossing locations. Rejected sources remain unchanged. The guard limits each
-solid to 362 faces and bounds coincidence comparisons and output sizes; it does
-not certify individual-surface injectivity or exhaustive intersection discovery.
+crossing locations. Rejected sources remain unchanged. A native spatial index limits intersection
+work to pairs with overlapping tolerance-expanded bounds. The guard allows
+65,536 such pairs per body and bounds coincidence comparisons and output sizes.
+It does not certify individual-surface injectivity or exhaustive intersection discovery.
 
 General fillets, radius-law editing, open inputs, scale extremes, complete
 self-intersection certification and larger output arrangements remain further

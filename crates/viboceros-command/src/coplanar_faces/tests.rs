@@ -167,18 +167,18 @@ fn coplanar_merge_noop_and_stale_tolerance_preserve_history() {
 }
 
 #[test]
-fn coplanar_merge_bounds_work_before_native_import() {
-    let mut d = Document::default();
-    let source = Brep::try_combine(vec![split_rectangle(); 182], d.tolerance()).unwrap();
-    let id = d.add_geometry(Geometry::Brep(source)).unwrap();
-    d.select_objects_direct([id], SelectionMode::Replace)
-        .unwrap();
-    let before = format!("{d:?}");
-    let error = CommandRegistry::with_builtins()
-        .execute(&mut d, "MergeAllCoplanarFaces")
-        .unwrap_err();
-    assert!(error.to_string().contains("362 faces"));
-    assert_eq!(format!("{d:?}"), before);
+fn coplanar_merge_accepts_sparse_patterns_over_362_faces() {
+    let t = Tolerance::DEFAULT;
+    let rect = split_rectangle();
+    let copies = (0..182).map(|i| {
+        let delta = Vector3::try_new(i as f64 * 10., 0., 0.).unwrap();
+        rect.transformed(AffineTransform3::from_translation(delta), t)
+            .unwrap()
+    });
+    let source = Brep::try_combine(copies.collect(), t).unwrap();
+    let (merged, removed) = merge(&source, t).unwrap().unwrap();
+    assert_eq!(removed, 182);
+    assert_eq!(merged.faces().len(), 182);
 }
 
 #[test]

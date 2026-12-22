@@ -19,6 +19,7 @@
 #include <SmAxis2Placement.h>
 #include <SmBrep.h>
 #include <SmFace.h>
+#include "face_index.h"
 #include <SmLoop.h>
 #include <SmEdge.h>
 #include <SmEdgeuse.h>
@@ -2590,9 +2591,10 @@ extern "C" int vb_solid_boundary_contact(const VbSolid *a, const VbSolid *b, dou
         SmTArray<SmFace *> first, second;
         a->value->GetFaces(first);
         b->value->GetFaces(second);
+        const vb::FaceIndex index(second, tolerance);
         size_t work = 0;
         for (ULONG i = 0; i < first.GetSize(); ++i)
-            for (ULONG j = 0; j < second.GetSize(); ++j) {
+            for (const auto j : index.candidates(first[i])) {
                 require(++work <= 65536, "Boundary contact work limit");
                 SmTArray<SmCurve *> curves;
                 SmTArray<SmPoint3d> points;

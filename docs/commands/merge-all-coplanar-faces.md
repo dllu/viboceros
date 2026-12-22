@@ -22,8 +22,9 @@ Planarity admission checks the complete positive-weight control hull against a
 native best-fit plane. Each group stays within one fixed anchor plane and the
 angular tolerance, avoiding chained plane drift. This is conservative for
 trimmed faces whose unused support is nonplanar. Native coincidence and topology
-checks can also decline a merge. Inputs are limited to 362 faces and two million
-surface controls per B-rep; existing transfer/intersection limits also apply.
+checks can also decline a merge. Each B-rep is limited to two million surface
+controls and 65,536 comparisons with anchor planes. Existing transfer and
+intersection limits also apply.
 Intersections are checked before and after merging, including open manifold
 sheets. These checks do not constitute a general validity certificate for every
 possible CAD input.

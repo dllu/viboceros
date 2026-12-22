@@ -9,6 +9,7 @@
 #include <SmCurveClass.h>
 #include <SmEdge.h>
 #include <SmFace.h>
+#include "face_index.h"
 #include <SmSolutionArray.h>
 #include <SmVertex.h>
 #include <algorithm>
@@ -172,15 +173,16 @@ void vb_validate_boundary_intersections(SmBrep &solid, double tolerance, bool al
     }
     SmTArray<SmFace *> faces;
     solid.GetFaces(faces);
-    require(faces.GetSize()<=362,"Boundary intersection work limit");
+    const vb::FaceIndex index(faces, point_tolerance);
     std::vector<FaceBoundary> boundaries(faces.GetSize());
     for (ULONG i=0;i<faces.GetSize();++i) {
         boundaries[i].face=faces[i];
         faces[i]->GetEdges(boundaries[i].edges);
         faces[i]->GetVertices(boundaries[i].vertices);
     }
-    size_t comparisons=0, intervals=0;
-    for (size_t a=0;a<boundaries.size();++a) for(size_t b=a+1;b<boundaries.size();++b) {
+    size_t comparisons=0, intervals=0, pairs=0;
+    for (size_t a=0;a<boundaries.size();++a) for (const auto b : index.candidates(faces[a], true)) {
+        require(++pairs <= 65536, "Boundary intersection work limit");
         const auto &first=boundaries[a];const auto &second=boundaries[b];
         std::vector<SmEdge *> shared_edges;
         std::vector<SmVertex *> shared_vertices;

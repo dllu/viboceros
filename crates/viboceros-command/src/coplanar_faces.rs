@@ -129,9 +129,9 @@ fn merge_brep(
     let controls = source.faces().iter().fold(0usize, |n, f| {
         n.saturating_add(f.surface().control_points().len())
     });
-    if source.faces().len() > 362 || controls > 2_000_000 {
+    if controls > 2_000_000 {
         return Err(CommandError::Usage(
-            "Coplanar face merging supports at most 362 faces and 2,000,000 surface controls per B-rep",
+            "Coplanar face merging supports at most 2,000,000 surface controls per B-rep",
         ));
     }
     let origin = source

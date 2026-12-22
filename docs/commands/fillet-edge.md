@@ -28,7 +28,7 @@ Pole connectors require a continuous surface-image certificate at their vertex.
 This checkpoint supports one constant radius, closed B-reps and Linux native
 builds. Variable-radius handles, dynamic preview, open polysurfaces, alternative
 rail types, chained selection, editing old fillets and broader failure cases
-remain work. The intersection guard bounds input and output to 362 faces. Kernel
+remain work. The guard checks up to 65,536 spatially overlapping face pairs. Kernel
 intersection curves must lie entirely on shared trimmed topological edges, and
 isolated contacts must lie on shared edges or vertices. Adjacent faces are
 checked too, with supplementary kernel searches for interior branches. The

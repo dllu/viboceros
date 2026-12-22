@@ -36,7 +36,7 @@ FilletEdge and ChamferEdge share this staging and selection workflow. Chamfer
 imports use a working absolute tolerance no larger than `distance*1e-9`; declared
 source edge/vertex tolerances remain intact. This avoids a native curved-rim
 failure at coarse ambient tolerances without changing the kernel's solvers.
-The existing native boundary validator currently limits each body to 362 faces.
+Native boundary validation checks up to 65,536 spatially overlapping face pairs per body.
 
 Native tests cover every box edge, both distance modes, intersecting chamfers,
 acute/obtuse prism edges, concave notches and curved cylinder rims. Python recipes resolve

@@ -149,3 +149,32 @@ fn adjacent_faces_crossing_inside_the_shared_perimeter_are_rejected() {
         assert_eq!(source, before);
     }
 }
+
+#[test]
+fn sparse_pattern_validates_and_finds_contacts_beyond_the_old_pair_limit() {
+    let t = Tolerance::DEFAULT;
+    let frame = Frame3::try_from_normal(
+        Point3::try_new(0., 0., 0.).unwrap(),
+        Vector3::try_new(0., 0., 1.).unwrap(),
+        t,
+    )
+    .unwrap();
+    let pattern = |y: f64| {
+        let boxes = (0..64)
+            .map(|i| {
+                let x = i as f64 * 3.;
+                Brep::try_box(frame, [[x, x + 1.], [y, y + 1.], [0., 1.]], t).unwrap()
+            })
+            .collect();
+        Solid::from_brep(&Brep::try_disjoint_union(boxes, t).unwrap(), t).unwrap()
+    };
+    // 384 faces, 73,536 self pairs and 147,456 cross pairs. No individual
+    // component has more than six neighbors in its local bounding volume.
+    let body = pattern(0.);
+    body.validate_boundary_intersections(t).unwrap();
+    let remote = pattern(2.);
+    assert!(!body.boundary_contact(&remote, t).unwrap());
+    let last = Solid::box_solid(Point3::try_new(189.5, 0.5, 0.5).unwrap(), [1.; 3]).unwrap();
+    assert!(body.boundary_contact(&last, t).unwrap());
+    assert!(last.boundary_contact(&body, t).unwrap());
+}

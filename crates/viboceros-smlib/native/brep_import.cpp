@@ -8,6 +8,7 @@
 #include <SmBrepData.h>
 #include <SmExtent2d.h>
 #include <SmFace.h>
+#include "face_index.h"
 #include <SmFaceuse.h>
 #include <SmPointClass.h>
 #include <SmRegion.h>
@@ -332,13 +333,15 @@ SmBrep *vb_import_brep(const VbBrepView &view, double tolerance, const size_t *c
         std::vector<std::vector<bool>> inside(component_count,
                                               std::vector<bool>(component_count, false));
         size_t face_pairs = 0;
-        for (size_t a = 0; a < component_count; ++a)
-            for (size_t b = a + 1; b < component_count; ++b) {
-                SmTArray<SmFace *> first, second;
+        for (size_t b = 1; b < component_count; ++b) {
+            SmTArray<SmFace *> second;
+            parts[b]->GetFaces(second);
+            const vb::FaceIndex index(second, tolerance);
+            for (size_t a = 0; a < b; ++a) {
+                SmTArray<SmFace *> first;
                 parts[a]->GetFaces(first);
-                parts[b]->GetFaces(second);
                 for (ULONG i = 0; i < first.GetSize(); ++i)
-                    for (ULONG j = 0; j < second.GetSize(); ++j) {
+                    for (const auto j : index.candidates(first[i])) {
                         require(++face_pairs <= 65536, "Component intersection work limit");
                         SmTArray<SmCurve *> curves;
                         SmTArray<SmPoint3d> points;
@@ -351,6 +354,7 @@ SmBrep *vb_import_brep(const VbBrepView &view, double tolerance, const size_t *c
                         require(!intersected, "Imported shell components intersect or touch");
                     }
             }
+        }
         for (size_t c = 0; c < component_count; ++c)
             for (size_t p = 0; p < component_count; ++p)
                 if (c != p) {
