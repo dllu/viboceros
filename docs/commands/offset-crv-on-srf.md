@@ -151,7 +151,7 @@ point near a fold, and a native cylinder curve misses its requested point by
 Open affine-planar fits impose analytic endpoint derivatives through the
 shared collocation solver's fixed control rows. This keeps subsequent tangent
 extensions from amplifying position-fit derivative errors. The same constraints
-work with the optional usd-brep interpolation producer.
+work with the usd-brep interpolation producer.
 
 Eight additional native captures qualify point-object selection order, off-surface
 projection, on-source skips, repeated offsets, cancellation, empty selection,

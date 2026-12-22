@@ -31,7 +31,7 @@ the native degree-1–5 solver. Shared surface and batched monomial regressions
 continue to cover 432 surface combinations and the 4,096-column endpoint budget.
 
 The [retained native replay](smlib-curve-blend-comparison.json) runs all 282
-existing Rhino SDK fixtures through `OracleClient(native_smlib=True)`. Line,
+existing Rhino SDK fixtures through `OracleClient()`. Line,
 arc, polynomial/rational NURBS, polyline and polycurve cases retain degrees and
 weights exactly, with control coordinate errors below `1e-12`. Known independently
 integrated arc-length domain differences retain the earlier `5e-8` ceiling.

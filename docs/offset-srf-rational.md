@@ -29,8 +29,7 @@ normal-angle/derivative parity are unqualified. Earlier qualification records
 retain their original rational-case decline and revision pins.
 
 Trimmed curvature breaks, G1 creases, closed supports and solid walls retain
-their existing paths and exclusions. Portable builds retain their curved-offset
-limits. The [finite qualification record](offset-srf-rational-validation.json)
+their existing paths and exclusions. The [finite qualification record](offset-srf-rational-validation.json)
 covers 45 native cases and 136 API/UI 3DM round trips across both builds.
 Three diagnostic observations and an earlier failed capture remain recorded.
 

@@ -18,7 +18,7 @@ Three licensed Rhino 8 captures ran on private Xvfb displays. All 30 outcomes
 remain, including two input-driver diagnostics. The 28 qualified cases cover
 default/custom memory, unit conversion, inline getters, negatives, Enter, Escape,
 postselection, free-form and rational surfaces, curved trims, walls and two-sided
-skins. Portable builds atomically decline seven general non-Loose cases. Native
+skins. The former portable build atomically declined seven general non-Loose cases. Native
 builds in this historical qualification also declined the nonuniform rational
 and curved-trim captures because the kernel exported parameters outside their
 NURBS domains. A [subsequent repair](offset-srf-trims.md) supports the open

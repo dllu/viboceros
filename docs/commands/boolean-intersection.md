@@ -2,8 +2,8 @@
 
 Viboceros uses
 [usd-brep directly](../smlib-set-booleans.md) for common and closed two-set
-intersections. Open two-set inputs retain the qualified Rust path. Geometry
-and policy failures propagate before document changes.
+intersections. Both modes require closed solids and reject invalid inputs
+before editing the document.
 
 [Command reference](README.md) · [Kernel and limits](../convex-booleans.md)
 
@@ -71,7 +71,7 @@ replacement. Boundary-contained solids with an intersecting boundary can succeed
 
 Closed embedded polyhedral inputs can have concave faces, holes, multiple shells,
 cavities, and straight edges from earlier Boolean results. SMLib handles closed solids and
-qualified curved inputs. Curved open inputs, intersecting input
+qualified curved inputs. Open inputs, intersecting input
 shells, unsupported plane roundoff, resource exhaustion, and uncertified singular topology
 return errors before model edits. See [chained command scope and compound shell
 policies](../polyhedral-boolean-commands.md) for the additional native evidence

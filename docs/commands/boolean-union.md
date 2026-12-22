@@ -2,8 +2,8 @@
 
 Viboceros uses
 [usd-brep directly](../smlib-set-booleans.md) for closed planar and curved solids.
-Native errors propagate before model edits; the Rust Union adapters are compiled
-only without that feature. Broader arbitrary-input qualification remains open.
+The command validates all inputs before editing the document. It uses the
+expanded kernel bounds to skip disjoint operand pairs.
 
 [Command reference](README.md) · [Kernel and limits](../convex-booleans.md)
 
@@ -28,8 +28,8 @@ option batches do not change preferences.
   between faces from different inputs. Eligible collinear edge subdivisions are
   removed in either mode.
 
-Native builds pass `No` through the kernel's topology-cleanup option, retaining
-imprinted seams; the kernel can retain additional face and edge partitions.
+With `No`, SMLib keeps imprinted seams and may retain additional face and
+edge partitions.
 `Yes` enables cleanup and merges supported planar output. The recorded
 [native Union seam ledger](../smlib-union-partitions.json) keeps those representation
 differences separate from physical geometry and metadata comparisons.

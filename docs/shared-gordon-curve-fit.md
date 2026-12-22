@@ -1,6 +1,6 @@
 # Shared cubic curve-family fitting
 
-The optional native kernel exposes `fit_gordon_curve_family(inputs,
+The SMLib adapter exposes `fit_gordon_curve_family(inputs,
 interval_spans, fit_tolerance, numerical_tolerance)`. Each input supplies an
 original NURBS curve and ordered `CurveFitStation` contacts, including both
 natural endpoints. All inputs prescribe the same increasing unit output

@@ -17,8 +17,7 @@ open thick pipes create two separate walls. Explicit radius stations always
 produce B-reps, including constant-radius stations. Single-wall round caps, tapered and
 curved rails, and oblique or nonplanar curve extrusions use explicit geometry.
 `ExtrudeSrf` retains B-rep output in both modes and preserves whole-object
-preselection when keeping inputs. It requires the native kernel; default builds
-check that rejection leaves the document unchanged.
+preselection when keeping inputs.
 
 Native public-command captures cover eight preference workflows and 162 creator
 workflows, ten Pipe station/domain cases, and a 16-case pilot. Tests check output types, trimmed boundaries,

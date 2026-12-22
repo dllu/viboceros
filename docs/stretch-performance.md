@@ -26,7 +26,7 @@ tolerances, refinement criteria and work limits are unchanged.
 
 The [receipt](stretch-performance-validation.json) retains matched input hashes,
 binary hashes, timings and checks. These are release builds on the same machine,
-with the optional usd-brep/SMLib backend enabled. Each row uses the same retained
+with usd-brep/SMLib enabled. Each row uses the same retained
 Stretch fixture at factor 0.5. Rust values are medians of three calls; native
 values are medians of five calls after one warm-up.
 

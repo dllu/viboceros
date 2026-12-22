@@ -15,8 +15,7 @@ construction is atomic and undoable. Profile directions and seams are retained.
 Automatic placement finds a near-minimum between each complete profile and rail.
 Linux native builds reuse SMLib's minimum solver, without computing distance
 maxima. Exact rational span hulls independently certify the returned distance
-bracket. Portable builds use the same certificate with cached numerical point
-queries as initial proposals. The value error is bounded by document tolerance;
+bracket. The value error is bounded by document tolerance;
 this does not prove parameter uniqueness or choose among coincident branches.
 Explicit stations remain useful for ambiguous placement. For analytic arcs the
 command applies the separately measured [transport parameter policy](sweep1-arc-parameters.md)

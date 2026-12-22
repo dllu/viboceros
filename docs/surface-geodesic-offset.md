@@ -185,7 +185,7 @@ checks do not certify complete offset topology or global cut loci. The replay
 constructs documents with the captured `1e-6` model tolerance; the default for a new document is `1e-9`.
 
 Tangent-discontinuous sources on affine planar patches reuse the planar
-curve-offset producer, including optional usd-brep structural operations.
+curve-offset producer, including usd-brep structural operations.
 Inside corners retain its intersection/trim policy. Outside connectors replace
 its identified circular bridges with polynomial quadratics through their
 tangent apex. Nine public SDK scenes demonstrate this policy: a right-angle

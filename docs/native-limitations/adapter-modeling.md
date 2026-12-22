@@ -198,8 +198,7 @@
   Native builds use derivative basis rows and homogeneous back solving for
   independent G0/G1/G2 constraints. Picking, tangent/curvature queries, default
   handles, bulges and domain policy remain shared; G0/G0 retains its direct line.
-  Portable builds use the same common endpoint interface. The Python oracle can
-  select `native_smlib=True`, and all 282 retained Rhino SDK definitions preserve
+  All 282 retained Rhino SDK definitions preserve
   degree, weights and control coordinates within `1e-12`, with the existing
   arc-length domain ceiling of `5e-8`. Native command history and readonly source
   behavior are checked. Interactive handles, G3/G4 and general conditioning
@@ -257,7 +256,7 @@
   use five-wide banded storage; periodic systems retain full pivoted storage.
   Public point interpolation keeps the existing 256-point budget, knot/tangent
   policy and exact command coincidence rule. Large TweenCurves sets now share
-  the native banded producer; portable builds keep their linear-memory solver.
+  the native banded producer.
   All 43 complete point/curve-through
   records match the portable backend; fresh Rhino interpolation capture remains
   pending the Wine licensing startup. Extreme span ratios, continuous parity

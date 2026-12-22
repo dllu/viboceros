@@ -115,7 +115,6 @@ python3 -m tools.rhino_oracle.flow_integration_report tools/rhino_oracle/fixture
 The scalar rule uses the standard Cash–Karp tableau and the step controller
 also present in the Apache-2.0
 [usd-brep integrator](../third_party/usd-brep/source/SMLib/src/SmIntegrator.cpp).
-This Rust path remains available without the optional native kernel.
 Rhino observations are comparison expectations; neither native parameters nor
 fitted coefficients construct its checkpoints.
 

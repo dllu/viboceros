@@ -49,8 +49,7 @@ Degrees one through eleven are supported, including mixed degrees.
 Linux builds use [usd-brep basis and matrix routines](smlib-point-grid.md),
 with banded LU for open directions, guarded cyclic bands for larger closed
 directions, and full partial-pivot LU for small or failed closed band jobs.
-Portable builds use `point_grid/basis` and faer full-pivot LU. Both backends
-factor the two collocation matrices once and reuse multiple right-hand sides.
+The solver factors the two collocation matrices once and reuse multiple right-hand sides.
 The solve is separable in U and V; it does not construct a dense matrix for the whole tensor grid.
 Coordinates are recentered and scaled before solving. Constant coordinate
 channels and repeated periodic controls are retained exactly. The final tensor
