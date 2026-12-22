@@ -2,6 +2,7 @@
 mod curved_pcurve;
 mod extrusion;
 mod pcurve_certificate;
+mod regions;
 mod seam_loops;
 use super::{StepError, Table, native_planar, reported_trimmed_shell};
 use monstertruck::core::cgmath64::{InnerSpace, Transform as _};
@@ -191,7 +192,11 @@ pub(super) fn convert_shell(
             boundaries.push(trims);
         }
         let surface = surface(&face.surface, &boundaries, id, tolerance)?;
-        for trim in boundaries.iter().flatten().filter(|t| t.edge().is_none()) {
+        for trim in boundaries
+            .iter_mut()
+            .flatten()
+            .filter(|t| t.edge().is_none())
+        {
             let point = vertices[trim.vertices()[0]].point();
             let domain = trim.curve().domain();
             let support = NurbsCurve::try_new_rational(
@@ -212,6 +217,17 @@ pub(super) fn convert_shell(
                     "collapsed STEP edge does not certify a singular surface boundary",
                 ));
             }
+            // The surface domain becomes available only after resolving the
+            // periodic trims. OpenNURBS needs the pole's actual chart side.
+            *trim = BrepTrim::try_new(
+                trim.vertices(),
+                None,
+                false,
+                trim.curve().clone(),
+                BrepTrimType::Singular,
+                SurfaceIso::from_curve(&surface, trim.curve()),
+                trim.tolerance(),
+            )?;
         }
         let native = if boundaries.len() == 1 {
             BrepFace::try_new(
@@ -223,7 +239,7 @@ pub(super) fn convert_shell(
                 )?],
             )?
         } else {
-            BrepFace::try_from_certified_boundaries(surface, !face.orientation, boundaries)?
+            regions::face(surface, !face.orientation, boundaries, id)?
         };
         faces.push(native);
     }

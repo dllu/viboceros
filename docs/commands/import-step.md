@@ -57,19 +57,18 @@ extrusions of line, polyline, bounded conic, and B-spline/NURBS directrices
 convert to exact tensor-product NURBS surfaces. Revolutions of those directrices
 with straight UV iso-trims also
 convert to exact rational patches over angles up to one turn, including paired
-seams on a full turn. Faces with multiple loops support certified straight
-segment and degree-one polyline UV trims, including collinear higher-degree
-NURBS trims. Multi-point STEP polylines retain their exact segments as
-degree-one NURBS edges and trims. The polygon
-constructor validates hole containment and intersections. Curved UV holes with
-one closed NURBS trim made of at least three Bézier spans are supported inside
-convex polygonal outer loops when control sectors and chord progress certify a
-simple, separate hole.
-Certified curved outer loops can also contain holes inside their convex endpoint
-polygon. Other curved multi-loop regions remain unsupported. Periodic
-seam arrangements, missing trims, and invalid topology fail the import; there
-is no automatic mesh fallback. Assembly and representation warnings
-follow the existing STEP importer and are counted in the result message.
+seams on a full turn.
+
+Faces with holes retain their original UV trims. Straight trims, degree-one
+polylines and certain closed Bézier loops use exact containment and separation
+checks. For other curved boundaries, including rounded windows with several
+edges, SMLib checks intersections numerically in a unit UV chart. The reader
+then identifies the outer loop and rejects nested, touching or crossing holes.
+This numerical check supports up to 512 loops and 4,096 trims on a face and
+stops after a million candidate pairs. An unresolved intersection, unsupported
+seam arrangement, missing trim or invalid topology fails the import. There is
+no automatic mesh fallback. The result message counts STEP assembly and
+representation warnings.
 
 Diagonal and curved rational p-curve-only edges on linear extrusions now use
 certified images of the native tensor patch. Supported directrices include lines,

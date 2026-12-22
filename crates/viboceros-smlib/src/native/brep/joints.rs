@@ -121,7 +121,7 @@ fn closed_endpoint(
         }
         return Ok(None);
     }
-    let iso = classify_iso(surface, &candidate);
+    let iso = SurfaceIso::from_curve(surface, &candidate);
     Ok(Some(BrepTrim::try_new(
         trim.vertices(),
         trim.edge(),

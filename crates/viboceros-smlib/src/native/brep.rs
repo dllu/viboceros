@@ -513,30 +513,6 @@ fn range<T>(values: &[T], start: usize, count: usize) -> Result<&[T], Error> {
         .ok_or(Error::InvalidOutput)
 }
 
-fn classify_iso(surface: &NurbsSurface, curve: &NurbsCurve2) -> SurfaceIso {
-    let point = curve.control_points()[0].point();
-    let controls = curve.control_points();
-    if controls.iter().all(|p| p.point().x() == point.x()) {
-        if point.x() == *surface.domain_u().start() {
-            SurfaceIso::West
-        } else if point.x() == *surface.domain_u().end() {
-            SurfaceIso::East
-        } else {
-            SurfaceIso::InteriorUConstant
-        }
-    } else if controls.iter().all(|p| p.point().y() == point.y()) {
-        if point.y() == *surface.domain_v().start() {
-            SurfaceIso::South
-        } else if point.y() == *surface.domain_v().end() {
-            SurfaceIso::North
-        } else {
-            SurfaceIso::InteriorVConstant
-        }
-    } else {
-        SurfaceIso::NotIso
-    }
-}
-
 impl NurbsData {
     fn points(self, owner: &impl SnapshotOwner) -> Result<Vec<WeightedPoint3>, Error> {
         let count = self.count[0]
@@ -1185,7 +1161,7 @@ impl Solid {
                     } else {
                         BrepTrimType::Mated
                     };
-                    let iso = classify_iso(&surface, &curve);
+                    let iso = SurfaceIso::from_curve(&surface, &curve);
                     trims.push(BrepTrim::try_new(
                         trim.vertices,
                         Some(trim.edge),

@@ -296,16 +296,24 @@ def main():
 
 def save_checked(output, construct):
     """Build a single solid and compare topology in a fresh application process."""
+    step = output.suffix.lower() in (".step", ".stp")
     with Session() as model:
         body = construct(model)
         topology = check(model, body)
         model.select()
-        model.save(output)
+        if step:
+            model.export(output, native_step=True)
+        else:
+            model.save(output)
     with Session() as model:
-        model.open(output)
+        if step:
+            model.run("Tolerance Absolute=0.00002")
+            model.import_file(output, native_step=True)
+        else:
+            model.open(output)
         body, = model.objects()
         if check(model, body) != topology:
-            raise RuntimeError("Topology changed on 3DM readback")
+            raise RuntimeError(f"Topology changed on readback of {output}")
         print(f"Checked {output} with {topology[0]} faces and {topology[1]} paired edges")
 
 

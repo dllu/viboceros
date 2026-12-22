@@ -1,5 +1,5 @@
 use super::*;
-use viboceros_geometry::{Brep, Frame3, NurbsSurface, Vector3};
+use viboceros_geometry::{Brep, Frame3, NurbsSurface, SurfaceIso, Vector3};
 
 fn frame() -> Frame3 {
     Frame3::try_from_normal(
@@ -120,8 +120,11 @@ fn sphere_pole_trims_round_trip_as_exact_singular_boundaries() {
         .flat_map(|f| f.loops())
         .flat_map(|l| l.trims())
         .filter(|t| t.edge().is_none())
-        .count();
-    assert_eq!(singular, 2);
+        .map(|trim| trim.iso())
+        .collect::<Vec<_>>();
+    assert_eq!(singular.len(), 2);
+    assert!(singular.contains(&SurfaceIso::North));
+    assert!(singular.contains(&SurfaceIso::South));
     assert!(
         (result.signed_volume(Tolerance::DEFAULT).unwrap() - 32. * std::f64::consts::PI / 3.).abs()
             < 1e-8

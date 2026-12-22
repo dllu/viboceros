@@ -6,6 +6,34 @@ use crate::SurfaceKnotDirection;
 #[cfg(test)]
 mod tests;
 
+impl SurfaceIso {
+    /// Classify a trim with an exactly constant U or V coordinate, including
+    /// singular sides whose model-space image collapses to one point.
+    pub fn from_curve(surface: &NurbsSurface, curve: &NurbsCurve2) -> Self {
+        let point = curve.control_points()[0].point();
+        let controls = curve.control_points();
+        if controls.iter().all(|p| p.point().x() == point.x()) {
+            if point.x() == *surface.domain_u().start() {
+                Self::West
+            } else if point.x() == *surface.domain_u().end() {
+                Self::East
+            } else {
+                Self::InteriorUConstant
+            }
+        } else if controls.iter().all(|p| p.point().y() == point.y()) {
+            if point.y() == *surface.domain_v().start() {
+                Self::South
+            } else if point.y() == *surface.domain_v().end() {
+                Self::North
+            } else {
+                Self::InteriorVConstant
+            }
+        } else {
+            Self::NotIso
+        }
+    }
+}
+
 impl BrepFace {
     /// Returns the underlying U-isocurve portions inside the trim region.
     /// `v` is a native surface parameter. Output curve domains retain native

@@ -15,7 +15,9 @@ python3 -m examples.the_part housing housing.3dm
 Omit `--full` on the cage or flange to make a single 45° or 60° sector.
 The shoulder and housing always go all the way around. Each run checks the
 result, saves it, reopens it in a fresh process and checks edge pairing again.
-Dimensions are in mm and absolute tolerance is 0.00002 mm.
+Use a `.step` output name to test editable STEP instead. Both formats retained
+all 879 housing faces and 2,656 paired edges. Dimensions are in mm and absolute
+tolerance is 0.00002 mm.
 
 | Feature | Faces | Paired edges | Construction |
 | --- | ---: | ---: | --- |
