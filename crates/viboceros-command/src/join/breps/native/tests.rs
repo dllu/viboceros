@@ -196,5 +196,23 @@ fn unmatched_seams_require_a_complete_cross_source_certificate() {
     assert_eq!(closed.edges().len(), 12);
     assert!(close_paired_seams(&shell, &[0; 6], t.absolute(), t).is_none());
     assert!(!shell.is_solid());
+
+    // A radial tool is sewn before it is capped. Its end loops must stay
+    // open while the missed wall seam is recovered.
+    let open = cube.sub_brep(&[0, 1, 2, 3, 4], t).unwrap();
+    let uses = open.edge_use_counts();
+    let shared = uses.iter().position(|&n| n == 2).unwrap();
+    let shell = open.try_unjoin_edges(&[shared], t).unwrap().pop().unwrap();
+    let restored = close_paired_seams(&shell, &owners, t.absolute(), t).unwrap();
+    assert!(!restored.is_solid());
+    assert_eq!(
+        restored
+            .edge_use_counts()
+            .iter()
+            .filter(|&&n| n == 1)
+            .count(),
+        4
+    );
+    assert_eq!(restored.edges().len(), open.edges().len());
     assert!(close_paired_seams(&sheet(0.), &[0], t.absolute(), t).is_none());
 }

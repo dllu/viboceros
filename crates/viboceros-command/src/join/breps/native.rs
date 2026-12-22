@@ -168,10 +168,10 @@ fn assemble_with_orientation(
     })
 }
 
-/// SMLib can unify vertices but miss entire matching boundaries when a
-/// projection along a highly oscillatory edge finds a different local minimum.
-/// Only attempt a complete, unambiguous closure between distinct inputs.
-/// The vertex keys propose pairs. The whole-curve certificate decides them.
+/// A stitch can miss the last common seam on oscillatory faces. Within
+/// each component SMLib already joined, exact endpoint pairs nominate
+/// candidates, including split vertex records on the open ends of a sweep.
+/// The whole-curve certificate and oriented topology checks decide them.
 fn close_paired_seams(
     output: &Brep,
     owners: &[usize],
@@ -179,43 +179,48 @@ fn close_paired_seams(
     tolerance: Tolerance,
 ) -> Option<Brep> {
     let counts = output.edge_use_counts();
-    let mut candidates = std::collections::BTreeMap::new();
-    for (face, &owner) in output.faces().iter().zip(owners) {
-        for trim in face.loops().iter().flat_map(|l| l.trims()) {
-            let Some(e) = trim.edge() else { continue };
-            if counts[e] != 1 {
-                continue;
-            }
-            let [a, b] = output.edges()[e].vertices();
-            if a == b {
-                return None;
-            }
-            let group = candidates
-                .entry([a.min(b), a.max(b)])
-                .or_insert_with(Vec::new);
-            group.push((e, owner, a < b));
-            if group.len() > 2 {
-                return None;
-            }
-        }
-    }
-    if candidates.is_empty() {
+    if !counts.contains(&1) {
         return None;
     }
-    let mut pairs = Vec::with_capacity(candidates.len());
-    for group in candidates.values() {
-        let &[(a, left, forward), (b, right, other)] = group.as_slice() else {
-            return None;
-        };
-        if left == right {
-            return None;
+    let key = |v: usize| {
+        output.vertices()[v]
+            .point()
+            .to_array()
+            .map(|x| if x == 0. { 0 } else { x.to_bits() })
+    };
+    let mut pairs = Vec::new();
+    for faces in output.edge_connected_face_components() {
+        if faces.len() < 2 {
+            continue;
         }
-        pairs.push((a, b, forward != other));
+        let mut candidates = std::collections::BTreeMap::new();
+        for f in faces {
+            for trim in output.faces()[f].loops().iter().flat_map(|l| l.trims()) {
+                let Some(e) = trim.edge() else { continue };
+                if counts[e] != 1 {
+                    continue;
+                }
+                let [a, b] = output.edges()[e].vertices().map(key);
+                if a != b {
+                    candidates
+                        .entry([a.min(b), a.max(b)])
+                        .or_insert_with(Vec::new)
+                        .push((e, owners[f], a < b));
+                }
+            }
+        }
+        for group in candidates.values() {
+            if let &[(a, left, forward), (b, right, other)] = group.as_slice()
+                && left != right
+            {
+                pairs.push((a, b, forward != other));
+            }
+        }
     }
-    let closed = output
-        .try_join_edge_pairs(&pairs, distance, tolerance)
-        .ok()?;
-    closed.is_solid().then_some(closed)
+    if pairs.is_empty() {
+        return None;
+    }
+    output.try_join_edge_pairs(&pairs, distance, tolerance).ok()
 }
 
 pub(crate) fn join_breps(
