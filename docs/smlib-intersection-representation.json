@@ -25,7 +25,14 @@
     },
     {
       "actual_orientation": "Unknown",
-      "case": "i_two_holes",
+      "case": "i_cavity",
+      "name": "source-0",
+      "native_orientation": "Outward",
+      "source": null
+    },
+    {
+      "actual_orientation": "Unknown",
+      "case": "i_island",
       "name": "source-0",
       "native_orientation": "Outward",
       "source": null
@@ -125,6 +132,13 @@
       "source": null
     },
     {
+      "actual_orientation": "Unknown",
+      "case": "i_hole_three_sets",
+      "name": "source-0",
+      "native_orientation": "Outward",
+      "source": null
+    },
+    {
       "actual": [
         18,
         54
@@ -143,12 +157,26 @@
       "name": "source-0",
       "native_orientation": "Outward",
       "source": null
+    },
+    {
+      "actual_orientation": "Unknown",
+      "case": "i_cavity_first_multi",
+      "name": "source-0",
+      "native_orientation": "Outward",
+      "source": null
+    },
+    {
+      "actual_orientation": "Unknown",
+      "case": "i_cavity_second_multi",
+      "name": "source-0",
+      "native_orientation": "Outward",
+      "source": null
     }
   ],
   "compound": [
     {
       "actual_orientation": "Unknown",
-      "case": "pair_two_cavities",
+      "case": "pair_cross",
       "name": "source-0",
       "native_orientation": "Outward",
       "source": null
@@ -169,14 +197,56 @@
     },
     {
       "actual_orientation": "Unknown",
-      "case": "pair_two_cavities_reverse",
-      "name": "source-1",
+      "case": "first_contains_inner",
+      "name": "source-0",
+      "native_orientation": "Outward",
+      "source": null
+    },
+    {
+      "actual_orientation": "Unknown",
+      "case": "first_inside_inner",
+      "name": "source-0",
+      "native_orientation": "Outward",
+      "source": null
+    },
+    {
+      "actual_orientation": "Unknown",
+      "case": "first_disjoint",
+      "name": "source-0",
       "native_orientation": "Outward",
       "source": null
     },
     {
       "actual_orientation": "Unknown",
       "case": "first_extra_cross",
+      "name": "source-0",
+      "native_orientation": "Outward",
+      "source": null
+    },
+    {
+      "actual_orientation": "Unknown",
+      "case": "second_contains_inner",
+      "name": "source-0",
+      "native_orientation": "Outward",
+      "source": null
+    },
+    {
+      "actual_orientation": "Unknown",
+      "case": "second_inside_inner",
+      "name": "source-0",
+      "native_orientation": "Outward",
+      "source": null
+    },
+    {
+      "actual_orientation": "Unknown",
+      "case": "second_disjoint",
+      "name": "source-0",
+      "native_orientation": "Outward",
+      "source": null
+    },
+    {
+      "actual_orientation": "Unknown",
+      "case": "second_extra_cross",
       "name": "source-0",
       "native_orientation": "Outward",
       "source": null
@@ -196,7 +266,56 @@
     },
     {
       "actual_orientation": "Unknown",
+      "case": "first_contains_inner_reverse",
+      "name": "source-0",
+      "native_orientation": "Outward",
+      "source": null
+    },
+    {
+      "actual_orientation": "Unknown",
+      "case": "first_contains_inner_pre",
+      "name": "source-0",
+      "native_orientation": "Outward",
+      "source": null
+    },
+    {
+      "actual_orientation": "Unknown",
+      "case": "first_contains_inner_keep",
+      "name": "source-0",
+      "native_orientation": "Outward",
+      "source": null
+    },
+    {
+      "actual_orientation": "Unknown",
+      "case": "second_contains_inner_reverse",
+      "name": "source-0",
+      "native_orientation": "Outward",
+      "source": null
+    },
+    {
+      "actual_orientation": "Unknown",
+      "case": "second_contains_inner_pre",
+      "name": "source-0",
+      "native_orientation": "Outward",
+      "source": null
+    },
+    {
+      "actual_orientation": "Unknown",
+      "case": "second_contains_inner_keep",
+      "name": "source-0",
+      "native_orientation": "Outward",
+      "source": null
+    },
+    {
+      "actual_orientation": "Unknown",
       "case": "common_extra_cross",
+      "name": "source-0",
+      "native_orientation": "Outward",
+      "source": null
+    },
+    {
+      "actual_orientation": "Unknown",
+      "case": "island_second_contains",
       "name": "source-0",
       "native_orientation": "Outward",
       "source": null
@@ -322,6 +441,13 @@
     },
     {
       "actual_orientation": "Unknown",
+      "case": "common_cross",
+      "name": "source-0",
+      "native_orientation": "Outward",
+      "source": null
+    },
+    {
+      "actual_orientation": "Unknown",
       "case": "common_cavities_crossing",
       "name": "source-0",
       "native_orientation": "Outward",
@@ -378,6 +504,27 @@
     },
     {
       "actual_orientation": "Unknown",
+      "case": "common_island",
+      "name": "source-0",
+      "native_orientation": "Outward",
+      "source": null
+    },
+    {
+      "actual_orientation": "Unknown",
+      "case": "common_cross_pre",
+      "name": "source-0",
+      "native_orientation": "Outward",
+      "source": null
+    },
+    {
+      "actual_orientation": "Unknown",
+      "case": "common_cross_keep",
+      "name": "source-0",
+      "native_orientation": "Outward",
+      "source": null
+    },
+    {
+      "actual_orientation": "Unknown",
       "case": "first_multi",
       "name": "source-0",
       "native_orientation": "Outward",
@@ -428,6 +575,13 @@
       "actual_orientation": "Unknown",
       "case": "common_three_enclosing_first",
       "name": "source-0",
+      "native_orientation": "Outward",
+      "source": null
+    },
+    {
+      "actual_orientation": "Unknown",
+      "case": "common_cross_reverse",
+      "name": "source-1",
       "native_orientation": "Outward",
       "source": null
     },
