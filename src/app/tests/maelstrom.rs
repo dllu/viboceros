@@ -758,3 +758,27 @@ fn point_getter_scalars_use_drafting_constraints_while_circle_sizes_use_numbers(
     assert!(!app.document.can_undo());
     app.cancel_interactive_command(true);
 }
+
+#[test]
+fn maelstrom_tangent_accepts_typed_contacts_without_changing_the_model() {
+    let mut app = test_app();
+    let target = app
+        .document
+        .add_geometry(Geometry::Point(point(2., 1., 0.)))
+        .unwrap();
+    app.document
+        .select_object(target, SelectionMode::Replace)
+        .unwrap();
+    app.document.clear_history().unwrap();
+    for input in ["Maelstrom", "Tangent", "w-2,0,0", "w0,2,0", "w2,0,0"] {
+        super::curve_fillet::enter(&mut app, input);
+    }
+    assert!(app.tangent_session.is_none(), "{:?}", app.command_log);
+    let preview = app.maelstrom_preview().unwrap();
+    assert!(preview.center.distance_to(point(0., 0., 0.)).unwrap() < 1e-10);
+    assert!(matches!(preview.initial, Some(MaelstromRadius::Number(r)) if (r-2.).abs() < 1e-10));
+    super::curve_fillet::enter(&mut app, "Cancel");
+    assert!(app.command_line_idle());
+    assert_eq!(app.document.objects().count(), 1);
+    assert!(!app.document.can_undo());
+}
