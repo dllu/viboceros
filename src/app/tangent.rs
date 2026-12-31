@@ -1,7 +1,8 @@
 //! Circle, Arc and Splop share one read-only tangent-contact picker.
 use super::*;
 use viboceros_command::{
-    circle_tangent_input::Input, solid_axial::Kind as AxialKind, torus_input::Kind as TorusKind,
+    circle_input::CircleDefinition, circle_tangent_input::Input, maelstrom::MaelstromOptions,
+    solid_axial::Kind as AxialKind, torus_input::Kind as TorusKind,
 };
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Kind {
@@ -9,6 +10,7 @@ enum Kind {
     Sphere(sphere::Output),
     Arc,
     Splop,
+    Maelstrom(MaelstromOptions),
     SubDCylinder,
     SubDCone,
     SubDTruncatedCone,
@@ -23,6 +25,7 @@ impl Kind {
             Self::Sphere(output) => output.name(),
             Self::Arc => "Arc",
             Self::Splop => "Splop",
+            Self::Maelstrom(_) => "Maelstrom",
             Self::SubDCylinder => "SubDCylinder",
             Self::SubDCone => "SubDCone",
             Self::SubDTruncatedCone => "SubDTruncatedCone",
@@ -86,6 +89,9 @@ impl VibocerosApp {
     pub(super) fn start_splop_tangent(&mut self) {
         self.start_tangent(Kind::Splop, None);
     }
+    pub(super) fn start_maelstrom_tangent(&mut self, options: MaelstromOptions) {
+        self.start_tangent(Kind::Maelstrom(options), None);
+    }
     pub(super) fn picking_splop_tangent(&self) -> bool {
         self.tangent_session
             .as_ref()
@@ -102,6 +108,7 @@ impl VibocerosApp {
         if !matches!(
             kind,
             Kind::Splop
+                | Kind::Maelstrom(_)
                 | Kind::SubDCylinder
                 | Kind::SubDCone
                 | Kind::SubDTruncatedCone
@@ -127,6 +134,11 @@ impl VibocerosApp {
             }
         } else if let Kind::Sphere(output) = kind {
             output.size_preferences(&self.commands).into()
+        } else if matches!(kind, Kind::Maelstrom(_)) {
+            viboceros_command::circle_around_input::Preferences {
+                radius: self.commands.maelstrom_radius_default(),
+                ..Default::default()
+            }
         } else if kind == Kind::Arc {
             viboceros_command::circle_around_input::Preferences {
                 radius: self.commands.arc_tangent_radius(),
@@ -203,6 +215,12 @@ impl VibocerosApp {
             Kind::Circle => InteractiveCommand::CircleTangent { anchor },
             Kind::Sphere(output) => InteractiveCommand::SphereGuide { anchor, output },
             Kind::Splop => InteractiveCommand::Splop { last: anchor },
+            Kind::Maelstrom(options) => InteractiveCommand::Maelstrom {
+                center: anchor,
+                initial: None,
+                target: None,
+                options,
+            },
             Kind::SubDCylinder => InteractiveCommand::SubDCylinder { anchor },
             Kind::SubDCone => InteractiveCommand::SubDCone { anchor },
             Kind::SubDTruncatedCone => InteractiveCommand::SubDTruncatedCone { anchor },
@@ -289,6 +307,22 @@ impl VibocerosApp {
     }
     fn finish_tangent(&mut self, choice: Option<Point3>) -> bool {
         let s = self.tangent_session.as_ref().unwrap();
+        if matches!(s.kind, Kind::Maelstrom(_)) {
+            let definition = s
+                .input
+                .finish()
+                .and_then(|circle| CircleDefinition::from_circle(circle).map_err(Into::into));
+            return match definition {
+                Ok(circle) => {
+                    self.tangent_session = None;
+                    self.accept_maelstrom_circle(circle)
+                }
+                Err(error) => {
+                    self.push_log(format!("Error: {error}"));
+                    false
+                }
+            };
+        }
         if matches!(s.kind, Kind::SolidAxial(_)) {
             return match s.input.finish() {
                 Ok(circle) => self.accept_solid_axial_reference(circle, vec![]),
@@ -479,6 +513,18 @@ impl VibocerosApp {
             });
         }
         let result = self.tangent_session.as_mut().unwrap().input.point(point);
+        Some(self.tangent_result(result))
+    }
+
+    pub(super) fn accept_maelstrom_tangent_coordinate(&mut self, point: Point3) -> Option<bool> {
+        let session = self.tangent_session.as_ref()?;
+        if !matches!(session.kind, Kind::Maelstrom(_)) || !session.input.wants_curve() {
+            return None;
+        }
+        if !self.validate_tangent_sources() {
+            return Some(false);
+        }
+        let result = self.tangent_session.as_mut().unwrap().input.typed_point(point);
         Some(self.tangent_result(result))
     }
     pub(super) fn try_continue_tangent(&mut self, text: &str) -> bool {

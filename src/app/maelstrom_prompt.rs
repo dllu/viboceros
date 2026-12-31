@@ -56,7 +56,7 @@ impl MaelstromSession {
 
 impl VibocerosApp {
     pub(super) fn maelstrom_preview(&self) -> Option<crate::viewport::MaelstromPreview<'_>> {
-        if self.circle_around_session.is_some() {
+        if self.circle_around_session.is_some() || self.tangent_session.is_some() {
             return None;
         }
         self.maelstrom_session.as_ref()?.preview(
@@ -98,7 +98,7 @@ impl VibocerosApp {
         };
         self.push_log(prompt.into());
     }
-    fn accept_maelstrom_circle(&mut self, circle: CircleDefinition) -> bool {
+    pub(super) fn accept_maelstrom_circle(&mut self, circle: CircleDefinition) -> bool {
         let Some(InteractiveCommand::Maelstrom { options, .. }) = self.active_command else {
             return false;
         };
@@ -223,7 +223,7 @@ impl VibocerosApp {
             self.command_input.clear();
             return true;
         }
-        if self.circle_around_session.is_some() {
+        if self.circle_around_session.is_some() || self.tangent_session.is_some() {
             return false;
         }
         if center.is_none()
@@ -235,6 +235,11 @@ impl VibocerosApp {
             }
             if word.eq_ignore_ascii_case("AroundCurve") {
                 self.start_maelstrom_around(options);
+                self.command_input.clear();
+                return true;
+            }
+            if word.eq_ignore_ascii_case("Tangent") {
+                self.start_maelstrom_tangent(options);
                 self.command_input.clear();
                 return true;
             }

@@ -248,15 +248,15 @@ impl VibocerosApp {
         } else {
             point
         };
-        self.accept_drafting_point_with_translation(point, true, snap)
+        self.accept_drafting_point_with_translation(point, true, snap, typed)
     }
 
     pub(super) fn accept_drafting_point(&mut self, point: Point3) -> bool {
-        self.accept_drafting_point_with_translation(point, true, None)
+        self.accept_drafting_point_with_translation(point, true, None, false)
     }
 
     pub(super) fn accept_resolved_translation_point(&mut self, point: Point3) -> bool {
-        self.accept_drafting_point_with_translation(point, false, None)
+        self.accept_drafting_point_with_translation(point, false, None, false)
     }
 
     fn accept_drafting_point_with_translation(
@@ -264,6 +264,7 @@ impl VibocerosApp {
         point: Point3,
         resolve_translation: bool,
         snap: Option<viboceros_drafting::ObjectSnap>,
+        typed: bool,
     ) -> bool {
         if self.set_view_prompt.is_some() {
             return false;
@@ -356,7 +357,13 @@ impl VibocerosApp {
             };
         }
         let plane = self.viewports[self.active_viewport].construction_plane();
-        if self.apply_drafting_point_with_snap(point, snap.filter(|s| s.point() == point)) {
+        let tangent_coordinate = typed
+            .then(|| self.accept_maelstrom_tangent_coordinate(point))
+            .flatten();
+        let accepted = tangent_coordinate.unwrap_or_else(|| {
+            self.apply_drafting_point_with_snap(point, snap.filter(|s| s.point() == point))
+        });
+        if accepted {
             self.record_drafting_point(plane, point);
             true
         } else {

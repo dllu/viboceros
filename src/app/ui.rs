@@ -1000,7 +1000,7 @@ impl VibocerosApp {
         let maelstrom_preview = self
             .maelstrom_session
             .as_ref()
-            .filter(|_| self.circle_around_session.is_none())
+            .filter(|_| self.circle_around_session.is_none() && self.tangent_session.is_none())
             .and_then(|s| {
                 s.preview(
                     self.active_command,

@@ -150,7 +150,13 @@ impl Input {
             || (self.picks.len() == 2 && (self.radius.is_some() || self.from_first))
     }
     pub fn point(&mut self, p: Point3) -> Result<Option<Circle3>, CommandError> {
-        if !self.point || self.picks.len() >= 3 {
+        self.accept_point(p, false)
+    }
+    pub fn typed_point(&mut self, p: Point3) -> Result<Option<Circle3>, CommandError> {
+        self.accept_point(p, true)
+    }
+    fn accept_point(&mut self, p: Point3, typed: bool) -> Result<Option<Circle3>, CommandError> {
+        if self.radius_pending || (!self.point && !typed) || self.picks.len() >= 3 {
             return Err(CommandError::Usage(
                 "Choose Point before entering a tangent point",
             ));
