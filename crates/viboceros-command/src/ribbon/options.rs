@@ -1,13 +1,14 @@
 use super::*;
 use viboceros_geometry::{LengthUnitSystem, RibbonCornerStyle};
 
-pub const USAGE: &str = "Ribbon [distance|Distance=value] side-point [BothSides=Yes|No] [Corner=Sharp|Round|Smooth|Chamfer|None] [Loose=Yes|No] [InCPlane=Yes|No] [OutputLayer=Current|Input] [Tolerance=value|Default]";
+pub const USAGE: &str = "Ribbon [distance|Distance=value] side-point | Ribbon ThroughPoint=point [BothSides=Yes|No] [Corner=Sharp|Round|Smooth|Chamfer|None] [Trim=Yes|No] [Loose=Yes|No] [InCPlane=Yes|No] [OutputLayer=Current|Input] [Tolerance=value|Default]";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Options {
     pub distance: Real,
     pub both_sides: bool,
     pub corner: RibbonCornerStyle,
+    pub trim: bool,
     pub loose: bool,
     pub in_cplane: bool,
     pub input_layer: bool,
@@ -19,6 +20,7 @@ impl Default for Options {
             distance: 1.,
             both_sides: false,
             corner: RibbonCornerStyle::Sharp,
+            trim: true,
             loose: false,
             in_cplane: false,
             input_layer: false,
@@ -40,10 +42,11 @@ impl Options {
     pub fn arguments(self) -> String {
         let yes = |b| if b { "Yes" } else { "No" };
         format!(
-            "Distance={} BothSides={} Corner={} Loose={} InCPlane={} OutputLayer={} Tolerance={}",
+            "Distance={} BothSides={} Corner={} Trim={} Loose={} InCPlane={} OutputLayer={} Tolerance={}",
             self.distance,
             yes(self.both_sides),
             self.corner_name(),
+            yes(self.trim),
             yes(self.loose),
             yes(self.in_cplane),
             if self.input_layer { "Input" } else { "Current" },
@@ -71,6 +74,7 @@ impl Options {
 pub struct Input {
     pub options: Options,
     pub side: Option<Point3>,
+    pub through_point: bool,
 }
 
 pub fn length(text: &str, units: &LengthUnitSystem) -> Result<Real, CommandError> {
@@ -81,27 +85,73 @@ pub fn length(text: &str, units: &LengthUnitSystem) -> Result<Real, CommandError
 
 pub fn parse(
     args: &[&str],
-    mut options: Options,
+    options: Options,
     units: &LengthUnitSystem,
     context: CommandContext,
 ) -> Result<Input, CommandError> {
-    let mut seen = [false; 7];
+    parse_with_defaults(
+        args,
+        Input {
+            options,
+            side: None,
+            through_point: false,
+        },
+        units,
+        context,
+    )
+}
+
+pub fn parse_with_defaults(
+    args: &[&str],
+    defaults: Input,
+    units: &LengthUnitSystem,
+    context: CommandContext,
+) -> Result<Input, CommandError> {
+    let mut options = defaults.options;
+    let mut seen = [false; 8];
     let mut side = None;
+    let mut through_point = false;
+    let parse_point = |text| {
+        viboceros_drafting::PointInput::parse_with_units(text, units).map(|point| {
+            point
+                .and_then(|point| point.resolve(context.construction_plane, None))
+                .map_err(|_| CommandError::Usage(USAGE))
+        })
+    };
     let mut i = 0;
     while i < args.len() {
         let word = args[i];
+        let (name, value) = word
+            .split_once('=')
+            .map_or((word, None), |(name, value)| (name, Some(value)));
+        if option_name_eq(name, "ThroughPoint") {
+            if through_point {
+                return Err(CommandError::Usage(USAGE));
+            }
+            through_point = true;
+            if let Some(value) = value {
+                let point = parse_point(value).ok_or(CommandError::Usage(USAGE))??;
+                if side.replace(point).is_some() {
+                    return Err(CommandError::Usage(USAGE));
+                }
+            }
+            i += 1;
+            continue;
+        }
         let mut consumed = 1;
-        let (name, value) = if let Some(pair) = word.split_once('=') {
-            pair
-        } else if option_name_eq(word, "BothSides") {
+        let (name, value) = if let Some(value) = value {
+            (name, value)
+        } else if option_name_eq(word, "BothSides")
+            && args
+                .get(i + 1)
+                .and_then(|value| parse_yes_no(value))
+                .is_none()
+        {
             ("BothSides", "Yes")
         } else if length(word, units).is_ok() {
             ("Distance", word)
-        } else if let Some(point) = viboceros_drafting::PointInput::parse_with_units(word, units) {
-            let point = point
-                .and_then(|p| p.resolve(context.construction_plane, None))
-                .map_err(|_| CommandError::Usage(USAGE))?;
-            if side.replace(point).is_some() {
+        } else if let Some(point) = parse_point(word) {
+            if side.replace(point?).is_some() {
                 return Err(CommandError::Usage(USAGE));
             }
             i += 1;
@@ -153,6 +203,9 @@ pub fn parse(
                 length(value, units)?
             };
             6
+        } else if option_name_eq(name, "Trim") {
+            options.trim = parse_yes_no(value).ok_or(CommandError::Usage(USAGE))?;
+            7
         } else {
             return Err(CommandError::Usage(USAGE));
         };
@@ -163,6 +216,7 @@ pub fn parse(
     }
     Ok(Input {
         options: options.validate()?,
-        side,
+        side: side.or(defaults.side),
+        through_point: through_point || (defaults.through_point && !seen[0]),
     })
 }

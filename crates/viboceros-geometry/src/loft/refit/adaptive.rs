@@ -115,6 +115,55 @@ pub(super) struct CertifiedJoinedRefit {
     pub maximum_deviation_bound: Real,
 }
 
+/// Fit and retime a regular region under Sweep1's measured length lookup.
+pub(crate) fn try_retimed_cubic_pieces(
+    source: &NurbsCurve,
+    tolerance: Real,
+) -> Result<Option<NurbsCurve>, GeometryError> {
+    let Some((curve, parameters)) = sweep_piece_candidate(source, tolerance, false, 4)? else {
+        return Ok(None);
+    };
+    let matches = if source.is_closed()? {
+        crate::curve_fit::g1::deviation_bound_at_knots(source, &curve, &parameters, tolerance)?
+            .is_some()
+    } else {
+        crate::curve_fit::g1::within_deviation(source, &curve, tolerance)?
+    };
+    Ok(matches.then_some(curve))
+}
+
+/// Propose paired closed fits and retain their fitting stations for the final
+/// certificate after region matching or common reconstruction.
+pub(crate) fn closed_set_cubic_proposal(
+    source: &NurbsCurve,
+    tolerance: Real,
+    keep_regions: bool,
+) -> Result<Option<(NurbsCurve, Vec<Real>)>, GeometryError> {
+    sweep_piece_candidate(source, tolerance, keep_regions, 5)
+}
+
+fn sweep_piece_candidate(
+    source: &NurbsCurve,
+    tolerance: Real,
+    keep_regions: bool,
+    max_depth: usize,
+) -> Result<Option<(NurbsCurve, Vec<Real>)>, GeometryError> {
+    let clock = if source.is_closed()? {
+        pieces::SplitClock::ClosedSourceLookup { max_depth }
+    } else {
+        pieces::SplitClock::SourceLookupWithSampledMidpoints
+    };
+    let Some(raw) = pieces::construct(source, tolerance, corner_angle(None), clock)? else {
+        return Ok(None);
+    };
+    let retimed = if keep_regions {
+        join::retain_regions(&raw.curve, corner_angle(None))?
+    } else {
+        join::retime(&raw.curve)?
+    };
+    Ok(Some((retimed, raw.source_parameters)))
+}
+
 pub(super) fn certified_joined_refit(
     source: &NurbsCurve,
     tolerance: Real,

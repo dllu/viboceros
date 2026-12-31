@@ -96,6 +96,7 @@ pub(super) enum InteractiveCommand {
     DraftPullCurve,
     LoftPoint,
     SweepPoint,
+    SweepTwoRailPoint,
     FaceCreate {
         anchor: Option<Point3>,
     },
@@ -180,7 +181,10 @@ pub(super) enum InteractiveCommand {
         points: [Option<Point3>; 3],
     },
     Point,
-    EvaluatePoint,
+    EvaluatePoint {
+        options: viboceros_command::EvaluatePointOptions,
+        pending: Option<super::evaluate_point::OptionName>,
+    },
     EvaluateUv {
         options: viboceros_command::EvaluateUvOptions,
     },
@@ -472,10 +476,6 @@ pub(super) enum InteractiveCommand {
     ExtractIsocurve {
         direction: InteractiveIsocurveDirection,
         ignore_trims: bool,
-    },
-    CrvSeam,
-    SrfSeam {
-        direction: Option<InteractiveIsocurveDirection>,
     },
     Extend {
         style: InteractiveCurveExtensionStyle,

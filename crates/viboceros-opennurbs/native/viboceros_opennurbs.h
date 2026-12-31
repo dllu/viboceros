@@ -24,6 +24,9 @@ enum ViboObjectType {
   VIBO_OBJECT_INSTANCE = 11,
   VIBO_OBJECT_SUBD = 12,
   VIBO_OBJECT_EXTRUSION = 13,
+  VIBO_OBJECT_TEXT_DOT = 14,
+  VIBO_OBJECT_LEADER = 15,
+  VIBO_OBJECT_TEXT = 16,
 };
 
 typedef struct ViboThreeDmModel ViboThreeDmModel;
@@ -78,6 +81,7 @@ typedef struct ViboWriteGroup {
 
 typedef struct ViboWriteDefinition {
   const char* name;
+  uint8_t id[16];
   size_t first_object;
   size_t object_count;
   double bounds[6];
@@ -221,7 +225,8 @@ int32_t vibo_3dm_read_mode(const char* path, uint8_t structural, uint8_t retain_
 uint8_t vibo_3dm_is_structural(const ViboThreeDmModel* model);
 size_t vibo_3dm_definition_count(const ViboThreeDmModel* model);
 size_t vibo_3dm_top_level_start(const ViboThreeDmModel* model);
-int32_t vibo_3dm_definition(const ViboThreeDmModel* model, size_t index, const char** name, size_t* first, size_t* count);
+int32_t vibo_3dm_definition(const ViboThreeDmModel* model, size_t index, const char** name,
+                           uint8_t id[16], size_t* first, size_t* count);
 int32_t vibo_3dm_units(const ViboThreeDmModel* model, uint32_t* unit_system,
                       double* meters_per_unit, const char** name);
 
@@ -274,6 +279,7 @@ int32_t vibo_3dm_write(const char* path, uint32_t unit_system,
                        uint32_t analysis_subd_adaptive,
                        uint8_t analysis_simple_planes,
                        const uint8_t* analysis_parameters, size_t analysis_parameter_count,
+                       const uint8_t* annotation_style, size_t annotation_style_count,
                        const ViboWriteLayer* layers,
                        size_t layer_count, int32_t current_layer_index,
                        const ViboWriteGroup* groups,
@@ -288,6 +294,38 @@ int32_t vibo_3dm_tolerances(const ViboThreeDmModel* model,
                           double* absolute, double* relative, double* angle);
 int32_t vibo_3dm_analysis_parameters(const ViboThreeDmModel* model, uint8_t for_document,
                                    ViboAnalysisParameters* parameters);
+const uint8_t* vibo_3dm_annotation_style(const ViboThreeDmModel* model, size_t* count);
+
+typedef struct ViboAnnotationLengthFormat {
+  double meters_per_unit;
+  double length_factor;
+  double round_off;
+  int32_t resolution;
+  uint32_t display;
+  uint32_t zero_suppress;
+  uint32_t decimal_separator;
+  double text_height;
+  double arrow_size;
+  double landing_length;
+  double text_gap;
+  double text_rotation;
+  uint32_t leader_curve_type;
+  uint32_t leader_arrow_type;
+  uint32_t leader_angle_style;
+  uint32_t draw_forward;
+  uint8_t leader_arrow_block[16];
+  double text_style_height;
+  uint32_t text_alignment;
+  uint32_t text_in_view;
+} ViboAnnotationLengthFormat;
+
+int32_t vibo_annotation_length_format(const uint8_t* style, size_t count,
+                                      ViboAnnotationLengthFormat* format);
+int32_t vibo_annotation_format_coordinates(const ViboAnnotationLengthFormat* format,
+    double model_meters_per_unit, const double coordinates[3], char* text, size_t capacity);
+uint32_t vibo_annotation_arrowhead(uint32_t type, const double** points);
+size_t vibo_annotation_set_arrow_block(const uint8_t* style, size_t count,
+    const uint8_t id[16], uint8_t* output, size_t capacity);
 
 #ifdef __cplusplus
 }

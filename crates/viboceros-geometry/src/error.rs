@@ -5,6 +5,14 @@ use crate::{MAX_SURFACE_WIRE_DENSITY, MAX_SURFACE_WIRES, MIN_SURFACE_WIRE_DENSIT
 /// Failures produced while constructing or evaluating geometry.
 #[derive(Clone, Debug, Error, PartialEq)]
 pub enum GeometryError {
+    #[error("text dot must have a height of at least 3 points and contain no NUL characters")]
+    InvalidTextDot,
+    #[error("invalid model text annotation")]
+    InvalidTextAnnotation,
+    #[error("invalid text leader")]
+    InvalidLeader,
+    #[error("the annotation style cannot format these coordinates")]
+    InvalidAnnotationCoordinates,
     #[error("curve projection directions are nearly parallel")]
     ParallelCurveViewDirections,
     #[error("two-view curve reconstruction exceeds {maximum} {resource}")]

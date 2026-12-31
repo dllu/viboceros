@@ -197,6 +197,9 @@ pub(super) struct CachedScene {
     key: SceneKey,
     scene: Arc<GpuViewportScene>,
     reprojection: Option<Reprojection>,
+    pub(super) text_dots: Vec<(viboceros_geometry::TextDot, Color32)>,
+    pub(super) model_text: Vec<(viboceros_geometry::TextAnnotation, Color32)>,
+    pub(super) leaders: Vec<(viboceros_geometry::Leader, Color32)>,
 }
 
 #[derive(Clone, Copy)]
@@ -696,9 +699,21 @@ impl Viewport {
             }
         }
         let mut scene = GpuSceneBuilder::new();
+        let mut text_dots = Vec::new();
+        let mut model_text = Vec::new();
+        let mut leaders = Vec::new();
         for object in &key.objects {
             let normal_transform = object.transform.map(AffineNormalTransform3::new);
             let display = &object.geometry;
+            if let Geometry::Leader(leader) = &*display.geometry {
+                let posed = object.transform.map_or_else(
+                    || Some(leader.clone()),
+                    |map| leader.transformed(map).ok(),
+                );
+                if let Some(leader) = posed {
+                    leaders.push((leader, object.color));
+                }
+            }
             match &*display.geometry {
                 Geometry::Point(point) => {
                     if let Some(point) = object.display_point(*point) {
@@ -708,6 +723,19 @@ impl Viewport {
                             let point = scene.points.pop().unwrap();
                             scene.overlay_points.push(point);
                         }
+                    }
+                }
+                Geometry::TextDot(dot) => {
+                    if let Some(point) = object.display_point(dot.point()) {
+                        text_dots.push((dot.with_point(point), object.color));
+                    }
+                }
+                Geometry::Text(text) => {
+                    let posed = object
+                        .transform
+                        .map_or_else(|| Some(text.clone()), |map| text.transformed(map).ok());
+                    if let Some(text) = posed {
+                        model_text.push((text, object.color));
                     }
                 }
                 Geometry::PointCloud(cloud) => {
@@ -849,6 +877,9 @@ impl Viewport {
             key,
             scene: Arc::clone(&scene),
             reprojection,
+            text_dots,
+            model_text,
+            leaders,
         });
         scene
     }

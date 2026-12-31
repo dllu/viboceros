@@ -4,6 +4,8 @@
 //! or produce degenerate geometry return [`GeometryError`] rather than letting
 //! invalid values enter the model.
 
+mod edge_blend;
+pub use edge_blend::EdgeBlendSizes;
 mod analysis_mesh;
 mod edge_insertion;
 mod edge_ring;
@@ -210,7 +212,10 @@ mod opennurbs_box_topology;
 #[path = "../../../third_party/opennurbs_rust/chord_adjust.rs"]
 mod opennurbs_chord_adjust;
 mod parameter;
-pub use parameter::check_trim_interval as validate_curve_trim_interval;
+pub use parameter::{
+    check_trim_interval as validate_curve_trim_interval,
+    wrapped_parameter as wrap_closed_curve_parameter,
+};
 mod plane;
 mod point;
 mod point2;
@@ -224,10 +229,11 @@ mod ribbon;
 mod ruled_surface;
 mod section_basis;
 pub use ribbon::{
-    RibbonCornerStyle, try_fixed_plane_ribbon, try_fixed_plane_ribbon_with_fit_tolerance,
+    RibbonCornerStyle, ribbon_side_distance, ribbon_through_distance, try_fixed_plane_ribbon,
+    try_fixed_plane_ribbon_with_fit_tolerance,
     try_fixed_plane_ribbon_with_ruled, try_loose_ribbon, try_loose_ribbon_in_plane,
-    try_loose_ribbon_in_plane_with_ruled, try_loose_ribbon_with_ruled, try_polyline_ribbon,
-    try_polyline_ribbon_with_ruled, try_smooth_ribbon, try_smooth_ribbon_with_fit_tolerance,
+    try_loose_ribbon_in_plane_with_ruled, try_loose_ribbon_with_ruled, try_polyline_ribbon, try_polyline_ribbon_with_pick,
+    try_polyline_ribbon_with_ruled, try_polyline_ribbon_with_trim, try_smooth_ribbon, try_smooth_ribbon_with_fit_tolerance,
     try_smooth_ribbon_with_ruled,
 };
 mod section_rebuild;
@@ -271,7 +277,7 @@ pub use brep::{
     split_polyhedral_brep_by_trimmed_sheets, split_polyhedral_brep_with_surfaces,
     subtract_convex_breps, subtract_polyhedral_breps, union_convex_breps, union_polyhedral_breps,
 };
-pub use brep::{CoplanarFaceExtrusion, LoftOptions};
+pub use brep::{CoplanarFaceExtrusion, LoftOptions, LoftProfiles};
 pub use catenary::{
     CatenaryConstruction, CatenaryCurve, CatenaryOutput, CatenarySolution,
     DEFAULT_CATENARY_POINT_COUNT, MAX_CATENARY_POINT_COUNT, MIN_POLYLINE_CATENARY_POINT_COUNT,
@@ -321,9 +327,9 @@ pub use curve_join::{
     CurveJoinOptions, CurveJoinStyle, JoinedCurve3, join_curves, join_curves_with_endpoint_filter,
 };
 pub use curve_match::{
-    CurveMatchOperations, CurveMatchPreserveEnd, try_average_match_curve_ends,
+    CurveMatchContact, CurveMatchOperations, CurveMatchPreserveEnd, try_average_match_curve_ends,
     try_average_match_curve_ends_with_operations, try_match_curve_end,
-    try_match_curve_end_with_operations,
+    try_match_curve_contact_with_operations, try_match_curve_end_with_operations,
 };
 pub use curve_offset::{
     CurveOffsetCornerStyle, CurveOffsetIntersections, CurveOffsetOperations, CurveOffsetSmooth,
@@ -367,12 +373,13 @@ pub use intersection::{
 };
 pub use line::LineSegment;
 pub use loft::{
-    AdaptiveLinearRefitProposal, LoftEndPoints, LoftInterpolation, LoftStyle,
+    AdaptiveLinearRefitProposal, LoftEndPoints, LoftEndTangents, LoftInterpolation, LoftStyle,
     MAX_LOFT_SECTION_CONTROLS, MAX_LOFT_SECTIONS, prepare_loft_sections_with_operations,
     prepare_refitted_loft_sections_with_operations, try_loft_nurbs_curves,
     try_loft_nurbs_curves_rebuilt, try_loft_nurbs_curves_refitted,
     try_loft_nurbs_curves_refitted_with_angle, try_loft_nurbs_curves_with_end_points,
-    try_loft_nurbs_curves_with_end_points_and_operations, try_loft_nurbs_curves_with_operations,
+    try_loft_nurbs_curves_with_end_points_and_operations,
+    try_loft_nurbs_curves_with_matched_ends_and_operations, try_loft_nurbs_curves_with_operations,
     try_loft_nurbs_curves_with_preparation, try_prepare_rebuilt_loft_sections_with,
     try_prepare_refitted_loft_sections, try_prepare_refitted_loft_sections_with_angle,
     try_propose_adaptive_linear_refit, try_propose_joined_linear_refit, try_propose_joined_refit,
@@ -426,6 +433,7 @@ pub use polyline::{JoinedPolyline3, MAX_REGULAR_POLYGON_SIDES, Polyline3, join_p
 pub use section_basis::{
     WeightScale as SectionWeightScale,
     prepare_with_operations as prepare_nurbs_sections_with_operations,
+    try_share_denominator as try_share_section_denominator,
 };
 pub use spiral::{
     DEFAULT_SWEPT_SPIRAL_POINTS_PER_TURN, MAX_SPIRAL_CONTROL_POINTS,
@@ -434,11 +442,19 @@ pub use spiral::{
 pub use surface_curvature::SurfaceCurvature;
 pub use surface_directional::SurfaceNormalJet3;
 pub use sweep::{
-    Sweep1, SweepBlend, SweepEndPoints, SweepFrameStyle, SweepSection, SweepSurfaceOperations,
+    Sweep1, SweepBlend, SweepEndPoints, SweepFrameStyle, SweepProfileMiterOptions, SweepSection,
+    SweepSurfaceOperations,
 };
+mod text_dot;
+pub use text_dot::{TextDot, TextDotStyle};
+mod text_annotation;
+pub use text_annotation::{TextAnnotation, TextAnnotationLayout};
+mod leader;
+pub use leader::Leader;
 pub use tolerance::Tolerance;
 pub use transform::{AffineNormalTransform3, AffineTransform3};
 pub use vector::{UnitVector3, Vector3};
+pub use viboceros_opennurbs::{AnnotationStyle, TextAlignment};
 pub use viboceros_opennurbs::{CurveContinuity, CurveParametricContinuity};
 
 /// Scalar type used throughout the geometry kernel.

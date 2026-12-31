@@ -9,6 +9,7 @@ impl InteractiveCommand {
             Self::FaceCreate { .. } => "3DFace",
             Self::LoftPoint => "Loft",
             Self::SweepPoint => "Sweep1",
+            Self::SweepTwoRailPoint => "Sweep2",
             Self::RemapCPlane => "RemapCPlane",
             Self::PolylineOnMesh { .. } => "PolylineOnMesh",
             Self::InterpolateCurveOnSurface { .. } => "InterpCrvOnSrf",
@@ -47,7 +48,7 @@ impl InteractiveCommand {
             Self::FilletCorners { .. } => "FilletCorners",
             Self::ArcBlend => "ArcBlend",
             Self::BlendCurve => "BlendCrv",
-            Self::EvaluatePoint => "EvaluatePt",
+            Self::EvaluatePoint { .. } => "EvaluatePt",
             Self::EvaluateUv { .. } => "EvaluateUVPt",
             Self::DomainFace => "Domain",
             Self::DomainSubCrv { .. } => "Domain",
@@ -139,8 +140,6 @@ impl InteractiveCommand {
             Self::DupMeshEdge { .. } => "DupMeshEdge",
             Self::DupMeshHoleBoundary => "DupMeshHoleBoundary",
             Self::ExtractIsocurve { .. } => "ExtractIsocurve",
-            Self::CrvSeam => "CrvSeam",
-            Self::SrfSeam { .. } => "SrfSeam",
             Self::Extend { .. } => "Extend",
             Self::ExtendSrf { .. } => "ExtendSrf",
             Self::SubCrv { delete: true, .. } => "DeleteSubCrv",
@@ -206,7 +205,7 @@ impl InteractiveCommand {
             | Self::Pipe { anchor: base, .. }
             | Self::SubDCylinder { anchor: base }
             | Self::RectanglePrimitive { anchor: base, .. } => base,
-            Self::LoftPoint | Self::SweepPoint | Self::RemapCPlane => None,
+            Self::LoftPoint | Self::SweepPoint | Self::SweepTwoRailPoint | Self::RemapCPlane => None,
             Self::ProjectDirection { start }
             | Self::SurfaceFlow { start }
             | Self::Flow { start } => start,
@@ -256,7 +255,7 @@ impl InteractiveCommand {
             | Self::ReplaceBlock
             | Self::Block { .. }
             | Self::Insert { .. }
-            | Self::EvaluatePoint
+            | Self::EvaluatePoint { .. }
             | Self::EvaluateUv { .. }
             | Self::DomainFace
             | Self::DomainSubCrv { start: None }
@@ -322,8 +321,6 @@ impl InteractiveCommand {
             | Self::DupMeshEdge { .. }
             | Self::DupMeshHoleBoundary
             | Self::ExtractIsocurve { .. }
-            | Self::CrvSeam
-            | Self::SrfSeam { .. }
             | Self::Extend { .. }
             | Self::ExtendSrf { .. }
             | Self::SubCrv { start: None, .. }
@@ -400,7 +397,7 @@ impl InteractiveCommand {
                 axis_start: start, ..
             } => start,
             Self::ExtrudeTapered { stage, .. } => match stage {
-                extrude_tapered::Stage::DirectionEnd(point) => Some(point),
+                extrude_tapered::Stage::DirectionEnd { start, .. } => Some(start),
                 _ => None,
             },
             Self::ExtrudeSurface { stage, .. } => match stage {

@@ -33,6 +33,7 @@ fn isocurve_span_count(surface: &viboceros_geometry::NurbsSurface, density: i32)
 
 #[derive(Default)]
 pub(super) struct DisplayCache {
+    pub(super) arrow_blocks: super::leader_arrow::ArrowBlocks,
     analyses: Vec<AnalysisDrawing>,
     entries: HashMap<ObjectId, Rc<DisplayGeometry>>,
     temporary_sources: HashMap<ObjectId, Rc<DisplayGeometry>>,
@@ -297,7 +298,10 @@ impl DisplayGeometry {
                         lines.extend_from_slice(display.wires());
                     }
                 }
-                Geometry::Point(_) | Geometry::PointCloud(_) => {}
+                Geometry::Point(_)
+                | Geometry::TextDot(_)
+                | Geometry::Text(_)
+                | Geometry::PointCloud(_) => {}
                 Geometry::Line(line) => visit(line.start(), line.end()),
                 Geometry::Circle(circle) => circle.visit_segments(&mut visit),
                 Geometry::Arc(arc) => curve_sampling::visit_parametric_segments(
@@ -315,6 +319,7 @@ impl DisplayGeometry {
                         visit(segment.start(), segment.end());
                     }
                 }
+                Geometry::Leader(leader) => leader.visit_segments(visit),
                 Geometry::NurbsCurve(curve) => curve.visit_segments(visit),
                 Geometry::PolyCurve(curve) => {
                     for segment in curve.segments() {

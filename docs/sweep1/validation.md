@@ -23,6 +23,20 @@ compatibility remains unfinished.
 The separate [Global blending comparison](global-blending.md) now retains 18
 complete definitions, passing controls, and certified multi-profile gap witnesses.
 
+The [shared miter captures](../../tools/rhino_oracle/fixtures/sweep1_shared_miter_crease.json)
+cover two pairs of creased profiles whose lateral offsets cancel at the rail
+corner. Both miter settings produce four faces. The comparison checks the
+complete support patches between the natural rail ends and the shared corner.
+The [unequal-profile captures](../../tools/rhino_oracle/fixtures/sweep1_segmented_miters.json)
+cover inside and outside trimmed miters whose intersections cross a crease.
+The results agree on the joined face and edge counts. Complete miter edges
+agree within `2.81e-6` after matching their parameter speeds.
+The [staggered-crease captures](../../tools/rhino_oracle/fixtures/sweep1_staggered_miters.json)
+retain two extended four-face pieces in both the inside and outside cases.
+The complete corresponding patches agree within `3.51e-5`. The native switch
+between joining and retaining separate pieces near coincident creases varies
+with scale. The current test of the crossing points uses model tolerance.
+
 ## Native regressions
 
 Independent native tests cover straight local/global blends, one- and two-profile
@@ -146,21 +160,56 @@ tools/rhino_oracle/run_headless.sh compare tools/rhino_oracle/fixtures/sweep1_we
   --absolute-epsilon 1e-6 --relative-epsilon 1e-12
 ```
 
+## Profiled Local miters
+
+On a headless Rhino 8.32 run, four open line profiles along a two-leg rail
+produced two cubic faces with a common boundary at the corner profile. The
+regression checks the complete control nets within `2e-5` model units in the
+common chart. Separate checks cover circular profiles and point-ended faces.
+Rhino produced different intermediate geometry with Global blending. Its
+trimmed point-ended result also includes zero-length edges at the poles.
+
+When profiles bracket a polygonal rail corner, Rhino's untrimmed sweep
+interpolates the cross section by arc length and tilts the section plane toward
+the miter bisector. The regression checks planar and spatial miters, mixed
+authored and inferred corners, profiles inside a rail leg, and live switching
+between Local and Global for two profiles.
+
+In the trimmed fixtures, changing width produces a joined miter, including
+the case with faces extending outside the rail corner. Changing height can
+leave two extended BReps. The fixture checks the component areas, topology,
+and a shared-edge endpoint against Rhino. In review, switching back to the
+trimmed draft restores the same extended pieces that Enter commits.
+
+On polygonal loops with a profile at each corner, Rhino rotates the return
+profile using the transported rail frame. The planar and spatial fixtures
+check the seam geometry, topology, and area. In trimmed mode, Rhino reports
+a miter failure at an authored corner seam and leaves two extension faces.
+Both use the diagonal of the combined seam control-point bounds as the model
+length. The ExtendSrf boundary-speed rule converts it to a parameter length
+and extends each support along its boundary tangents. Circular and elliptical
+fixtures check the resulting extensions. One equal-radius circular fixture
+changes its native leg fit after translation, uniform scaling, or changing
+model tolerance. That fit also changes the seam extension.
+
 ## Remaining work and performance
 
-General closed-rail holonomy correction and cyclic profile blending, rail miters,
-complete unrefitted multi-profile compatibility,
-automatic branch/seam alignment and remaining
-Rhino section-refit options are not implemented. Section rebuilding now has
+General closed-rail holonomy correction, curved rail miters, Global miters
+with three or more profiles or an authored corner, exact fit parity for
+equal-radius circular loops, general intersection selection for complex
+miters, complete unrefitted multi-profile compatibility, automatic
+branch and seam alignment, and general adaptive section refitting remain open.
+Section rebuilding now has
 [separate complete-image checks](rebuilding.md). These are explicit limits,
 not evidence that the overall project goal is complete. Performance is also
 unfinished: short release timings for the spatial refitter are tracked separately
 from geometry comparisons; dense-to-banded solving alone did not remove the
 cost of repeated accurate arc-length inversion.
 
-Cross-section Refit remains in development. The [Refit notes](refitting.md)
-cover its frozen native cases, fitting-pass experiments, and a certified nominal
-tolerance counterexample. Complete geometry comparison remains unfinished.
+[Cross-section Refit](refitting.md) has complete-surface checks for qualifying
+straight, circular, and adaptive open fits, including rational quadratics.
+Shared adaptive grids pass matched command and SDK comparisons. Unresolved
+subdivision decisions and tight fits remain open.
 
 An exact-key, bounded sample cache reduced single-profile spatial timings from
 about 43 ms to 25 ms, versus 15 ms Freeform and 12 ms Roadlike in Rhino under

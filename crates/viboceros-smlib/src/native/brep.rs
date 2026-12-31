@@ -298,6 +298,7 @@ struct FaceData {
     first_loop: usize,
     loop_count: usize,
     reversed: c_int,
+    edge_blend_patch: c_int,
 }
 #[repr(C)]
 struct BrepView {
@@ -696,6 +697,7 @@ fn with_brep_view<T>(
             first_loop,
             loop_count: loops.len() - first_loop,
             reversed: c_int::from(face.is_reversed()),
+            edge_blend_patch: 0,
         });
     }
     let view = BrepView {
@@ -906,7 +908,7 @@ impl Solid {
             return Err(Error::Kernel("Expected one closed manifold shell".into()));
         }
         let (solid, _) =
-            Self::import_components(brep, tolerance, &vec![0; brep.faces().len()], &[0])?;
+            Self::import_components(brep, tolerance, &vec![0; brep.faces().len()], &[0], false)?;
         solid.shell_volume(brep, tolerance)
     }
 
@@ -924,12 +926,13 @@ impl Solid {
         tolerance: Tolerance,
         components: &[usize],
         inward: &[c_int],
+        normalize_domains: bool,
     ) -> Result<(Self, Vec<usize>), Error> {
         debug_assert_eq!(components.len(), brep.faces().len());
         let mut pointer = std::ptr::null_mut();
         let mut parents = vec![usize::MAX; inward.len()];
         // Payload arrays remain live through the shared synchronous importer.
-        with_brep_view(brep, false, |view| {
+        with_brep_view(brep, normalize_domains, |view| {
             call(|error, capacity| unsafe {
                 vb_solid_from_brep_plan(
                     view,
@@ -969,6 +972,14 @@ impl Solid {
         brep: &Brep,
         tolerance: Tolerance,
     ) -> Result<(Self, Vec<Vec<usize>>), Error> {
+        Self::from_brep_with_domain_policy(brep, tolerance, false)
+    }
+
+    pub(super) fn from_brep_with_domain_policy(
+        brep: &Brep,
+        tolerance: Tolerance,
+        normalize_domains: bool,
+    ) -> Result<(Self, Vec<Vec<usize>>), Error> {
         if !brep.is_solid() {
             return Err(Error::Kernel(
                 "Import requires a closed manifold B-rep".into(),
@@ -1002,7 +1013,8 @@ impl Solid {
                 components[face] = index;
             }
         }
-        let (solid, parents) = Self::import_components(brep, tolerance, &components, &inward)?;
+        let (solid, parents) =
+            Self::import_components(brep, tolerance, &components, &inward, normalize_domains)?;
         if parts.len() == 1 {
             let volume = solid.shell_volume(brep, tolerance)?;
             if volume <= 0. {
@@ -1056,7 +1068,7 @@ impl Solid {
         tolerance: Tolerance,
         approximation: Option<f64>,
     ) -> Result<Brep, Error> {
-        self.export_brep(tolerance, approximation, JointClosure::Preserve)
+        self.export_brep(tolerance, approximation, JointClosure::Preserve, None)
     }
 
     /// Request exact UV closure before a caller rescales a private output.
@@ -1066,7 +1078,7 @@ impl Solid {
         tolerance: Tolerance,
         approximation: Option<f64>,
     ) -> Result<Brep, Error> {
-        self.export_brep(tolerance, approximation, JointClosure::Roundoff)
+        self.export_brep(tolerance, approximation, JointClosure::Roundoff, None)
     }
 
     /// Align UV endpoints at shared vertices after sewing or cutting. Every
@@ -1075,13 +1087,22 @@ impl Solid {
         &self,
         tolerance: Tolerance,
     ) -> Result<Brep, Error> {
-        self.export_brep(tolerance, None, JointClosure::Stitch)
+        self.export_brep(tolerance, None, JointClosure::Stitch, None)
+    }
+
+    pub(super) fn to_brep_with_blend_faces(
+        &self,
+        tolerance: Tolerance,
+    ) -> Result<(Brep, Vec<usize>), Error> {
+        let mut faces = Vec::new();
+        let brep = self.export_brep(tolerance, None, JointClosure::Preserve, Some(&mut faces))?;
+        Ok((brep, faces))
     }
 
     /// Preserve Boolean partitions and close visible UV gaps at shared
     /// vertices when the entire adjusted trim image can be certified.
     pub fn to_boolean_brep(&self, tolerance: Tolerance) -> Result<Brep, Error> {
-        self.export_brep(tolerance, None, JointClosure::Boolean)
+        self.export_brep(tolerance, None, JointClosure::Boolean, None)
     }
 
     fn export_brep(
@@ -1089,6 +1110,7 @@ impl Solid {
         tolerance: Tolerance,
         approximation: Option<f64>,
         joint_closure: JointClosure,
+        blend_faces: Option<&mut Vec<usize>>,
     ) -> Result<Brep, Error> {
         let mut pointer = std::ptr::null_mut();
         call(|error, capacity| unsafe {
@@ -1131,6 +1153,13 @@ impl Solid {
         let trim_data = borrowed(&owner, view.trims, view.trim_count)?;
         let loop_data = borrowed(&owner, view.loops, view.loop_count)?;
         let face_data = borrowed(&owner, view.faces, view.face_count)?;
+        if let Some(blend_faces) = blend_faces {
+            blend_faces.extend(
+                face_data.iter().enumerate().filter_map(|(index, face)| {
+                    (face.edge_blend_patch != 0).then_some(index)
+                }),
+            );
+        }
         let mut uses = vec![Vec::new(); edges.len()];
         for (face_index, face) in face_data.iter().enumerate() {
             for (loop_index, loop_data) in range(loop_data, face.first_loop, face.loop_count)?

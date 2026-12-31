@@ -121,15 +121,19 @@ impl CoplanarMergeSelection {
 fn merge(source: &Brep, tolerance: Tolerance) -> Result<Option<(Brep, usize)>, CommandError> {
     merge_brep(source, tolerance, None)
 }
+
+pub(super) fn within_native_merge_budget(source: &Brep) -> bool {
+    source.faces().iter().fold(0usize, |n, face| {
+        n.saturating_add(face.surface().control_points().len())
+    }) <= 2_000_000
+}
+
 fn merge_brep(
     source: &Brep,
     tolerance: Tolerance,
     selection: Option<(&[usize], bool)>,
 ) -> Result<Option<(Brep, usize)>, CommandError> {
-    let controls = source.faces().iter().fold(0usize, |n, f| {
-        n.saturating_add(f.surface().control_points().len())
-    });
-    if controls > 2_000_000 {
+    if !within_native_merge_budget(source) {
         return Err(CommandError::Usage(
             "Coplanar face merging supports at most 2,000,000 surface controls per B-rep",
         ));

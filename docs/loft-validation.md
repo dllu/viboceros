@@ -15,6 +15,19 @@ the updated 140-command Rebuild comparison and its remaining differences.
 Command and application regressions exercise the ordinary command entry,
 independent global crease and per-command curvature splitting, malformed-option
 atomicity, source preservation, and preference changes across undo/redo.
+Headless Rhino 8.32 captures also cover tangent matching on skew planar edges,
+cylindrical rims, and conical rims. Application tests compare sampled positions
+within `1e-9` and exercise preview changes, option undo, and style switching.
+A rebuilt case uses ten control points and retains tangent matching on the
+original conical rims. It checks the preview and undo, compares sampled Loft
+positions within `1e-9`, and checks the rebuilt boundary's departure from the
+original rims, which reaches 0.00401 model units.
+Skewed elliptical rims exercise varying tangent directions. The captured Loft
+matches the supporting direction at the fit stations and has four patches,
+with tangent-plane differences between stations. A reversed-pick capture
+checks that `MatchStartTangent` follows the first picked rim and verifies its
+handle row. Rhino also adjusts the opposite handle row in this asymmetric
+single-end case. The full surface still differs there.
 Eight additional native closed-ring captures cover circular and square profiles,
 Normal and Straight styles, and both traversal directions. The portable B-rep
 regression checks topology counts, face sense, bounds within `1e-6`, stored

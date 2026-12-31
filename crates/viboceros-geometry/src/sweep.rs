@@ -5,13 +5,19 @@ use crate::{
     ParameterSide, Point3, Real, Tolerance, UnitVector3, Vector3, WeightedPoint3,
 };
 use std::ops::RangeInclusive;
+use std::sync::Arc;
 
 mod basis;
 mod fit;
+mod miter;
 mod point_ends;
 pub use point_ends::SweepEndPoints;
+mod periodic;
+mod profile_miters;
+pub use profile_miters::SweepProfileMiterOptions;
 mod rail;
 mod rebuild;
+mod refit;
 mod roadlike;
 use rail::validate_rail_interval;
 #[cfg(test)]
@@ -59,6 +65,25 @@ enum BlendCoordinates {
     Euclidean,
 }
 
+fn blend_control(
+    a: WeightedPoint3,
+    b: WeightedPoint3,
+    fraction: Real,
+    coordinates: BlendCoordinates,
+) -> ([Real; 3], Real) {
+    let weight = a.weight().mul_add(1.0 - fraction, b.weight() * fraction);
+    let (wa, wb, divisor) = match coordinates {
+        BlendCoordinates::Homogeneous => (a.weight(), b.weight(), weight),
+        BlendCoordinates::Euclidean => (1.0, 1.0, 1.0),
+    };
+    let a = a.point().to_array().map(|x| x * wa);
+    let b = b.point().to_array().map(|x| x * wb);
+    (
+        std::array::from_fn(|i| a[i].mul_add(1.0 - fraction, b[i] * fraction) / divisor),
+        weight,
+    )
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct SweepSection {
     pub parameter: Real,
@@ -72,6 +97,7 @@ pub struct Sweep1 {
     sections: Vec<SweepSection>,
     local: Vec<Vec<WeightedPoint3>>,
     style: SweepFrameStyle,
+    support: Option<Arc<NurbsSurface>>,
     blend: SweepBlend,
     tolerance: Tolerance,
     domain: RangeInclusive<Real>,
@@ -218,6 +244,7 @@ impl Sweep1 {
                 .collect(),
             local: Vec::new(),
             style,
+            support: None,
             blend,
             tolerance,
             domain: start..=end,
@@ -226,6 +253,16 @@ impl Sweep1 {
         };
         result.prepare_local_controls()?;
         Ok(result)
+    }
+
+    /// Orient section frames by the normals of the face along the rail.
+    pub fn try_align_with_surface(
+        mut self,
+        support: Arc<NurbsSurface>,
+    ) -> Result<Self, GeometryError> {
+        self.support = Some(support);
+        self.prepare_local_controls()?;
+        Ok(self)
     }
 
     fn prepare_local_controls(&mut self) -> Result<(), GeometryError> {
@@ -256,6 +293,27 @@ impl Sweep1 {
         Ok(())
     }
 
+    /// Compare matched profiles in their rail frames, allowing for a common
+    /// scale of the homogeneous weights.
+    pub fn sections_vary_in_frame(&self) -> bool {
+        let first = &self.local[0];
+        self.local[1..].iter().any(|section| {
+            first.iter().zip(section).any(|(a, b)| {
+                let same_position = a
+                    .point()
+                    .to_array()
+                    .into_iter()
+                    .zip(b.point().to_array())
+                    .all(|(left, right)| self.tolerance.approx_eq(left, right));
+                let left = a.weight() / first[0].weight();
+                let right = b.weight() / section[0].weight();
+                let same_weight =
+                    (left - right).abs() <= self.tolerance.relative() * left.abs().max(right.abs());
+                !same_position || !same_weight
+            })
+        })
+    }
+
     /// Extend a single anchored profile across the complete active rail. The
     /// profile remains constrained at its original station; frame transport
     /// starts at the rail's start. The entire new interval is checked for
@@ -267,6 +325,31 @@ impl Sweep1 {
         let domain = self.rail.as_ref().domain();
         self.closed_rail =
             validate_rail_interval(self.rail.as_ref(), domain.clone(), self.tolerance)?;
+        self.domain = domain;
+        self.prepare_local_controls()?;
+        Ok(self)
+    }
+
+    /// Complete the remaining interval with a blend back to the first profile.
+    /// The rail must start at that profile's station.
+    pub fn try_close_rail(mut self) -> Result<Self, GeometryError> {
+        let rail = self.rail.as_ref();
+        let domain = rail.domain();
+        let first = &self.sections[0];
+        let last = self.sections.last().unwrap();
+        if first.parameter != *domain.start()
+            || last.parameter >= *domain.end()
+            || !validate_rail_interval(rail, domain.clone(), self.tolerance)?
+        {
+            return Err(invalid(
+                "closing the sweep requires ordered profiles on a complete closed rail",
+            ));
+        }
+        self.sections.push(SweepSection {
+            parameter: *domain.end(),
+            curve: first.curve.clone(),
+        });
+        self.closed_rail = true;
         self.domain = domain;
         self.prepare_local_controls()?;
         Ok(self)
@@ -358,15 +441,7 @@ impl Sweep1 {
                     .iter()
                     .zip(&self.local[next])
                     .map(|(a, b)| {
-                        let weight = a.weight().mul_add(1.0 - f, b.weight() * f);
-                        let (wa, wb, divisor) = match coordinates {
-                            BlendCoordinates::Homogeneous => (a.weight(), b.weight(), weight),
-                            BlendCoordinates::Euclidean => (1.0, 1.0, 1.0),
-                        };
-                        let a = a.point().to_array().map(|x| x * wa);
-                        let b = b.point().to_array().map(|x| x * wb);
-                        let coordinates: [Real; 3] =
-                            std::array::from_fn(|i| a[i].mul_add(1.0 - f, b[i] * f) / divisor);
+                        let (coordinates, weight) = blend_control(*a, *b, f, coordinates);
                         let axes = frame.axes().map(|a| a.as_vector().to_array());
                         let delta = Vector3::try_from(std::array::from_fn(|i| {
                             axes[0][i].mul_add(
@@ -397,6 +472,20 @@ impl Sweep1 {
         operations: &mut SweepSurfaceOperations<'_, E>,
     ) -> Result<NurbsSurface, E> {
         Ok(self.validate_surface_closure(basis::rail_basis(self, true, operations)?)?)
+    }
+
+    /// Fit the cyclic section model with a periodic cubic arc-length basis.
+    pub fn refit_closed_with_solver<E: From<GeometryError>>(
+        &self,
+        solve: &mut impl FnMut(&crate::NurbsInterpolationSystem<'_>, usize) -> Result<Vec<Real>, E>,
+    ) -> Result<NurbsSurface, E> {
+        if !self.closed_rail || self.sections[0].curve != self.sections.last().unwrap().curve {
+            return Err(invalid(
+                "periodic refit requires a closed sweep with a repeated seam profile",
+            )
+            .into());
+        }
+        Ok(self.validate_surface_closure(periodic::fit(self, solve)?)?)
     }
 
     /// Fits the continuous frame/blending model, not Rhino's fixed-basis sweep.
@@ -457,8 +546,9 @@ impl Sweep1 {
         if prepend {
             ts.insert(0, start);
         }
-        let mut frames = match self.style {
-            SweepFrameStyle::Freeform => self.rail.as_ref().rotation_minimizing_frames(
+        let rail = self.rail.as_ref();
+        let mut frames = match (self.support.as_deref(), self.style) {
+            (None, SweepFrameStyle::Freeform) => rail.rotation_minimizing_frames(
                 &ts,
                 None,
                 FrameTransportOptions {
@@ -467,28 +557,14 @@ impl Sweep1 {
                     ..Default::default()
                 },
             )?,
-            SweepFrameStyle::Roadlike(axis) => ts
-                .iter()
-                .map(|&t| {
-                    let sample = self.rail.as_ref().evaluate_with_tangent(t)?;
-                    let x = sample
-                        .tangent()
-                        .as_vector()
-                        .cross(axis.as_vector())?
-                        .normalized_nonzero()?;
-                    let y = sample.tangent().as_vector().cross(x.as_vector())?;
-                    Frame3::try_from_directions(
-                        sample.point(),
-                        x.as_vector(),
-                        y,
-                        Tolerance::try_new(
-                            Real::MIN_POSITIVE,
-                            64.0 * Real::EPSILON,
-                            64.0 * Real::EPSILON,
-                        )?,
-                    )
-                })
-                .collect::<Result<Vec<_>, GeometryError>>()?,
+            (None, SweepFrameStyle::Roadlike(axis)) => axis_frames(rail, &ts, |_| Ok(axis))?,
+            (Some(surface), _) => axis_frames(rail, &ts, |point| {
+                let (u, v) = surface.closest_parameters(point, self.tolerance)?;
+                if point.distance_to(surface.evaluate(u, v)?)? > self.tolerance.absolute() {
+                    return Err(invalid("rail leaves the supporting surface"));
+                }
+                surface.normal_at(u, v)
+            })?,
         };
         if prepend {
             frames.remove(0);
@@ -508,6 +584,29 @@ impl Sweep1 {
             })
             .collect())
     }
+}
+
+fn axis_frames(
+    rail: CurveRef<'_>,
+    parameters: &[Real],
+    mut axis_at: impl FnMut(Point3) -> Result<UnitVector3, GeometryError>,
+) -> Result<Vec<Frame3>, GeometryError> {
+    let tolerance = Tolerance::try_new(
+        Real::MIN_POSITIVE,
+        64.0 * Real::EPSILON,
+        64.0 * Real::EPSILON,
+    )?;
+    parameters
+        .iter()
+        .map(|&t| {
+            let sample = rail.evaluate_with_tangent(t)?;
+            let axis = axis_at(sample.point())?;
+            let tangent = sample.tangent().as_vector();
+            let x = tangent.cross(axis.as_vector())?.normalized_nonzero()?;
+            let y = tangent.cross(x.as_vector())?;
+            Frame3::try_from_directions(sample.point(), x.as_vector(), y, tolerance)
+        })
+        .collect()
 }
 
 fn invalid(context: &'static str) -> GeometryError {

@@ -30,6 +30,8 @@
 #include <SmVertex.h>
 #include <SmFilletExecutive.h>
 #include <SmFilletCorner.h>
+#include <SmFilletGeom.h>
+#include <SmFilletSolver.h>
 #include <SmCurveFilletExecutive.h>
 #include <SmOffsetCurve.h>
 #include <SmHCR.h>
@@ -38,6 +40,8 @@
 #include <SmPoly.h>
 #include <SmPrimitiveCreation.h>
 #include <SmPointSet.h>
+#include "taper_corner_mode.h"
+#include "taper_profile_partition.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -56,6 +60,7 @@ struct VbSolid {
     // correspondence before topology changes; copies and Boolean results have none.
     std::vector<SmEdge *> source_edges;
     std::vector<SmFace *> source_faces;
+    std::unordered_set<const SmFace *> detached_edge_faces;
 };
 struct VbParts {
     std::vector<std::unique_ptr<VbSolid>> values;
@@ -602,7 +607,8 @@ extern "C" int vb_solid_brep(const VbSolid *solid, VbBrep **out, char *error, si
         *out = nullptr;
     return guarded(error, capacity, [&] {
         require(solid && out, "Invalid solid export");
-        *out = vb_export_brep(*solid->value);
+        *out = vb_export_brep(*solid->value, 0., solid->detached_edge_faces.empty()
+            ? nullptr : &solid->detached_edge_faces);
     });
 }
 
@@ -909,7 +915,9 @@ struct BallCornerScope {
 
 void blend_imported_edges(VbSolid *solid, const size_t *indices, size_t count,
                           double radius, double accuracy, EdgeBlend kind, bool between_rails,
-                          bool local_merge = false) {
+                          bool local_merge = false, const double *sizes = nullptr,
+                          const double *parameters = nullptr, const size_t *offsets = nullptr,
+                          bool patches_only = false) {
     require(solid && solid->value && indices && count && count <= 100000 && std::isfinite(radius) && radius > 0,
             "Invalid edge blend parameters");
     require(std::isfinite(accuracy) && accuracy > SM_EFF_ZERO,
@@ -917,8 +925,53 @@ void blend_imported_edges(VbSolid *solid, const size_t *indices, size_t count,
     require(!solid->source_edges.empty(), "Fillet requires fresh source edge identities");
     std::vector<bool> seen(solid->source_edges.size(), false);
     SmTArray<SmEdge *> edges;
+    SmTArray<double> edge_sizes;
+    SmTArray<SmFilletSolverType> radius_types;
+    SmTArray<SmFilletLaw *> radius_laws;
+    std::vector<std::unique_ptr<SmFilletLaw>> laws;
+    const auto constant_type = between_rails ? SM_FS_CONST_DIST : SM_FS_CONST_RADIUS;
+    const auto &context = *SmApiGetOrCreateContext();
     for (size_t i = 0; i < count; ++i) {
         require(indices[i] < seen.size(), "Fillet source edge index is out of range");
+        if (sizes) {
+            require(!seen[indices[i]], "Invalid or repeated sized edge");
+            const auto start = offsets[i], end = offsets[i + 1];
+            require(end >= start + 2 && parameters[start] == 0. && parameters[end - 1] == 1.,
+                    "Invalid edge size profile");
+            const double first = sizes[start];
+            bool varying = false;
+            for (auto j = start; j < end; ++j) {
+                require(std::isfinite(sizes[j]) && sizes[j] > 0 &&
+                            (j == start || parameters[j - 1] < parameters[j]),
+                        "Invalid edge size station");
+                varying |= sizes[j] != first;
+            }
+            edge_sizes.Add(first);
+            SmFilletLaw *law = nullptr;
+            if (varying) {
+                require(!between_rails, "Varying sizes require RollingBall rails");
+                if (end - start == 2) {
+                    laws.emplace_back(new (context) SmLinearFilletLaw(first, sizes[end - 1]));
+                } else {
+                    SmTArray<double> stations, radii;
+                    for (auto j = start; j < end; ++j) {
+                        stations.Add(parameters[j]);
+                        radii.Add(sizes[j]);
+                    }
+                    SmBoolean error = FALSE;
+                    // Zero end curvature allows the solver to extend open rails for corner trims.
+                    // A closed edge instead needs matching slopes across its seam.
+                    const SmEdge *edge = solid->source_edges[indices[i]];
+                    const auto mode = edge->GetStartVertex() == edge->GetEndVertex() ? 2 : 3;
+                    laws.emplace_back(new (context) SmBSplineFilletLaw(
+                        context, stations, radii, mode, SmExtent1d(0., 1.), error));
+                    require(!error, "Could not interpolate edge blend sizes");
+                }
+                law = laws.back().get();
+            }
+            radius_types.Add(law ? SM_FS_VARIABLE_RADIUS : constant_type);
+            radius_laws.Add(law);
+        }
         if (!seen[indices[i]]) {
             seen[indices[i]] = true;
             edges.Add(solid->source_edges[indices[i]]);
@@ -927,12 +980,55 @@ void blend_imported_edges(VbSolid *solid, const size_t *indices, size_t count,
     vb_validate_boundary_intersections(*solid->value,10*accuracy);
     const auto source_edges = std::exchange(solid->source_edges, {});
     solid->source_faces.clear();
-    SmFilletExecutive executive(*SmApiGetOrCreateContext(), solid->value.get());
+    // The executive borrows both the source and the constructed patches until destruction.
+    std::unique_ptr<SmBrep> detached;
+    SmFilletExecutive executive(context, solid->value.get());
     const auto cross_section = kind == EdgeBlend::Chamfer ? SM_FSG_LINEAR :
         kind == EdgeBlend::Curvature ? SM_FSG_BLEND_CURVE : SM_FSG_CIRCULAR;
-    check(executive.SetFilletParameters(solid->value.get(), edges, cross_section,
-          between_rails ? SM_FS_CONST_DIST : SM_FS_CONST_RADIUS, radius, nullptr, accuracy, -1.0, -1.0, std::min(accuracy,1e-10), kind == EdgeBlend::Curvature ? 2 : 1, 1.0),
-          "configure precise edge fillet");
+    const auto continuity = kind == EdgeBlend::Curvature ? 2 : 1;
+    const auto cross_section_tolerance = std::min(accuracy, 1e-10);
+    if (sizes) {
+        SmTArray<SmFilletSurfaceGeneratorType> cross_sections;
+        cross_sections.Add(cross_section);
+        check(executive.SetFilletParameters(solid->value.get(), edges, cross_sections,
+              radius_types, edge_sizes, &radius_laws, accuracy, -1.0, -1.0,
+              cross_section_tolerance, continuity, 1.0), "configure per-edge blend sizes");
+    } else {
+        check(executive.SetFilletParameters(solid->value.get(), edges, cross_section,
+              constant_type, radius, nullptr, accuracy, -1.0, -1.0,
+              cross_section_tolerance, continuity, 1.0), "configure precise edge fillet");
+    }
+    if (patches_only) {
+        const BallCornerScope corner(kind == EdgeBlend::Ball ? radius : 0.);
+        auto &native_context = const_cast<SmContext &>(context);
+        const SmTemporaryChangeValue<SmBoolean> doing_boolean(native_context.GetDoingBooleanRef(), TRUE);
+        check(executive.CreateFilletCorners(), "create edge blend corners");
+        // CreateFilletBrep trims and stitches the edge and corner faces together
+        // without running the merge into the parent. The caller owns this B-rep.
+        const auto status = executive.CreateFilletBrep();
+        detached.reset(executive.GetFilletBrep());
+        if (status != SM_SUCCESS || executive.GetFilletErrorInfo()->GetErrorCode() != SM_FILERR_OK)
+            throw std::runtime_error(std::string("Could not build edge blend patches: ") +
+                                     executive.GetFilletErrorInfo()->m_cComment);
+        require(detached && detached->GetNumFaces() > 0, "Edge blend produced no patches");
+        const auto &solvers = executive.GetFilletSolvers();
+        for (ULONG i = 0; i < solvers.GetSize(); ++i) {
+            SmTArray<SmFilletGeom *> patches;
+            solvers[i]->GetFilletGeoms(patches);
+            for (ULONG j = 0; j < patches.GetSize(); ++j) {
+                const auto *surface = patches[j]->GetFilletSurface();
+                if (surface) {
+                    const auto *face = SM_CAST_PTR(SmFace, surface->GetOwner());
+                    if (face)
+                        solid->detached_edge_faces.insert(face);
+                }
+            }
+        }
+        check(detached->ShrinkGeometry(), "restrict edge blend patches to their trims");
+        vb_validate_boundary_intersections(*detached, 10 * accuracy, true);
+        solid->value.swap(detached);
+        return;
+    }
     executive.SetDoGlobalMerge(kind != EdgeBlend::Curvature && !local_merge ? TRUE : FALSE);
     if (kind == EdgeBlend::Chamfer) {
         check(executive.CreateFilletCorners(), "create chamfer corners");
@@ -988,6 +1084,19 @@ void blend_imported_edges(VbSolid *solid, const size_t *indices, size_t count,
     vb_validate_boundary_intersections(*solid->value,10*accuracy,false,point_roundoff);
 }
 } // namespace
+extern "C" int vb_imported_solid_tangent_edges(const VbSolid *solid, const size_t *indices,
+                                               size_t count, double angle_degrees, uint8_t *tangent,
+                                               char *error, size_t capacity) {
+    return guarded(error, capacity, [&] {
+        require(solid && solid->value && indices && tangent && count &&
+                    std::isfinite(angle_degrees) && angle_degrees > 0,
+                "Invalid edge tangency query");
+        for (size_t i = 0; i < count; ++i) {
+            require(indices[i] < solid->source_edges.size(), "Source edge index is out of range");
+            tangent[i] = solid->source_edges[indices[i]]->IsTangentEdge(angle_degrees) ? 1 : 0;
+        }
+    });
+}
 extern "C" int vb_imported_solid_fillet_edges(VbSolid *solid, const size_t *indices, size_t count,
                                               double radius, double accuracy, int require_ball, int local_merge,
                                               char *error, size_t capacity) {
@@ -1012,6 +1121,26 @@ extern "C" int vb_imported_solid_blend_edges(VbSolid *solid, const size_t *indic
     return guarded(error, capacity, [&] {
         require(rail_type == 0 || rail_type == 1, "Invalid blend rail type");
         blend_imported_edges(solid, indices, count, radius, accuracy, EdgeBlend::Curvature, rail_type == 0);
+    });
+}
+
+extern "C" int vb_imported_solid_blend_edge_sizes(VbSolid *solid, const size_t *indices,
+                                                  const double *sizes, const double *parameters, const size_t *offsets,
+                                                  size_t count, double minimum,
+                                                  double accuracy, int profile, int rail_type,
+                                                  int local_merge, int patches_only, char *error, size_t capacity) {
+    return guarded(error, capacity, [&] {
+        require(sizes && parameters && offsets && profile >= 0 && profile <= 3 &&
+                    (rail_type == 0 || rail_type == 1) && (patches_only == 0 || patches_only == 1) &&
+                    (local_merge == 0 || (local_merge == 1 && profile == 0 && patches_only == 0)) &&
+                    (profile != 3 || patches_only != 0),
+                "Invalid per-edge blend options");
+        const auto kind = profile == 0 ? EdgeBlend::Circular :
+                          profile == 1 ? EdgeBlend::Chamfer :
+                          profile == 2 ? EdgeBlend::Curvature : EdgeBlend::Ball;
+        const bool between_rails = (profile == 1 || profile == 2) && rail_type == 0;
+        blend_imported_edges(solid, indices, count, minimum, accuracy, kind, between_rails,
+                             local_merge != 0, sizes, parameters, offsets, patches_only != 0);
     });
 }
 
@@ -2185,6 +2314,17 @@ extern "C" int vb_shape_extrude_faces(const VbSolid *shape, const double displac
 #include "surface_apex_extrusion.h"
 #include "surface_path_walls.h"
 
+namespace {
+SmOffsetCornerType taper_corner_type(int corners) {
+    switch (corners) {
+    case 0: return SM_OC_LINEAR_EXTENSION;
+    case 1: return SM_OC_FILLET_CORNER;
+    case 2: return vb_smooth_taper_corner;
+    default: throw std::runtime_error("Invalid taper corner style");
+    }
+}
+}
+
 extern "C" int vb_shape_extrude_faces_along_curve(const VbSolid *shape, const VbCurve *path,
     int cap_ends, int split_at_tangents, double tolerance, VbSolid **out, char *error, size_t capacity) {
     if(out)*out=nullptr;
@@ -2245,15 +2385,110 @@ extern "C" int vb_shape_extrude_faces_along_curve(const VbSolid *shape, const Vb
     });
 }
 
+namespace {
+// An oblique draft refits one offset rail per active input span.
+void append_oblique_taper_spans(const SmBSplineCurve &curve, SmTArray<SmBSplineCurve *> &spans) {
+    const auto domain = curve.GetNaturalInterval();
+    const auto knots = vb_curve_full_knots(curve);
+    std::vector<double> ends;
+    for (double knot : knots)
+        if (knot > domain.GetMin() && knot < domain.GetMax() &&
+            (ends.empty() || knot > ends.back())) ends.push_back(knot);
+    ends.push_back(domain.GetMax());
+    require(ends.size() <= 100000 - spans.GetSize() &&
+        curve.GetNumberControlPoints() <= 16000000 / ends.size(), "Oblique taper span resource limit");
+
+    auto &context = *SmApiGetOrCreateContext();
+    double start = domain.GetMin();
+    for (double end : ends) {
+        std::unique_ptr<SmBSplineCurve> piece(new (context) SmBSplineCurve(curve));
+        vb_preserve_curve_basis(*piece, knots);
+        if (ends.size() > 1) {
+            SmExtent1d interval(start, end);
+            check(piece->Trim(interval, FALSE), "extract oblique taper profile span");
+        }
+        spans.Add(piece.release());
+        start = end;
+    }
+}
+
+// An oblique draft offsets each smooth rail in its tangent cross the pull
+// direction. At kinks the resulting rails may end at different points. Keep
+// the independent walls rather than intersecting or filling those gaps.
+void add_oblique_taper_walls(SmBrep &output, SmTArray<SmCurve *> &profiles,
+    const SmVector3d &direction, double height, double offset, double tolerance,
+    bool closed, size_t &control_count) {
+    auto &context = *SmApiGetOrCreateContext();
+    double distance = -offset;
+    if (closed) {
+        SmVector3d winding;
+        check(SmCurve::ComputeCrvsNormal(profiles, winding), "orient tapered profile");
+        if (winding.Dot(direction) < 0.) distance = offset;
+    }
+    for (ULONG i = 0; i < profiles.GetSize(); ++i) {
+        const auto &profile = *static_cast<const SmBSplineCurve *>(profiles[i]);
+        const auto domain = profile.GetNaturalInterval();
+        SmOffsetCurve offset_curve(3, profile, domain, direction, distance);
+        std::unique_ptr<SmBSplineCurve> rail;
+        SmAxis2Placement translate;
+        SmVector3d displacement = height * direction;
+        if (profile.IsLinear()) {
+            // Translation keeps the original basis and parameter speed of an
+            // exact line, even if it uses more than two control points.
+            SmPoint3d base, end;
+            check(profile.EvaluatePoint(domain.GetMin(), base), "evaluate taper profile start");
+            check(offset_curve.EvaluatePoint(domain.GetMin(), end), "evaluate offset start");
+            displacement += end - base;
+            rail.reset(new (context) SmBSplineCurve(profile));
+            vb_preserve_curve_basis(*rail, vb_curve_full_knots(profile));
+        } else {
+            SmTArray<double> breaks;
+            breaks.Add(domain.GetMin());
+            breaks.Add(domain.GetMax());
+            SmBSplineCurve *fitted = nullptr;
+            double gap = 0.;
+            const auto status = offset_curve.ApproximateCurve(
+                context, breaks, 0.01 * tolerance, gap, fitted, FALSE, TRUE);
+            rail.reset(fitted);
+            check(status, "fit oblique taper offset with matched parameters");
+            require(rail && std::isfinite(gap) && gap <= tolerance,
+                "Oblique taper offset exceeds tolerance");
+        }
+        translate.Translate(displacement);
+        check(rail->Transform(translate), "translate oblique taper offset");
+        const auto lower = profile.GetNumberControlPoints();
+        const auto upper = rail->GetNumberControlPoints();
+        require(lower <= limit && upper <= limit && control_count <= limit - lower
+            && control_count + lower <= limit - upper, "Oblique taper control-net resource limit");
+        control_count += lower + upper;
+        SmBSplineSurface *wall = nullptr;
+        const auto ruled = SmBSplineSurface::CreateRuledSurface(
+            context, profile, *rail, SM_SP_U, wall);
+        std::unique_ptr<SmBSplineSurface> owner(wall);
+        check(ruled, "create oblique taper wall");
+        require(wall && wall->GetNumberControlPoints(SM_SP_V) > 0
+            && wall->GetNumberControlPoints(SM_SP_U) <= limit / wall->GetNumberControlPoints(SM_SP_V),
+            "Oblique taper wall control-net resource limit");
+        SmFace *face = nullptr;
+        const auto status = output.CreateFaceFromSurface(wall, wall->GetNaturalUVDomain(), face);
+        if (wall->GetOwner()) owner.release();
+        check(status, "add oblique taper wall");
+        require(face, "Missing oblique taper wall");
+        owner.release();
+    }
+}
+} // namespace
+
 extern "C" int vb_shape_tapered_face(const VbSolid *shape,const double direction[3],
-    double height,double angle_degrees,int round_corners,int cap_ends,double tolerance,
+    double height,double angle_degrees,int corners,int cap_ends,int oblique,double tolerance,
     VbSolid **out,char *error,size_t capacity) {
     if(out)*out=nullptr;
     return guarded(error,capacity,[&] {
         require(shape && shape->value && out && finite3(direction) && std::isfinite(height) && height>0
             && std::isfinite(angle_degrees) && std::abs(angle_degrees)<90 && angle_degrees!=0
-            && (round_corners==0 || round_corners==1) && (cap_ends==0 || cap_ends==1)
+            && (cap_ends==0 || cap_ends==1)
             && std::isfinite(tolerance) && tolerance*0.001>0,"Invalid tapered surface extrusion input");
+        const auto corner_type = taper_corner_type(corners);
         const double offset=height*std::tan(angle_degrees*SM_PI/180.0);
         require(std::isfinite(offset) && offset!=0,"Unrepresentable surface taper offset");
         auto *context=SmApiGetOrCreateContext();SmVector3d normal(direction[0],direction[1],direction[2]);
@@ -2263,7 +2498,7 @@ extern "C" int vb_shape_tapered_face(const VbSolid *shape,const double direction
         auto *source=source_faces[0];SmTArray<SmLoop*> loops;source->GetLoops(loops);
         require(loops.GetSize()>0 && loops.GetSize()<=100000,"Surface taper loop resource limit");
         auto owner=std::make_unique<VbSolid>();owner->value.reset(new (*context) SmBrep());
-        owner->value->SetTolerance(tolerance,FALSE);size_t controls=0,total_faces=0;
+        owner->value->SetTolerance(tolerance,FALSE);size_t controls=0,total_faces=0,oblique_controls=0;
         for(ULONG i=0;i<loops.GetSize();++i) {
             SmTArray<SmEdge*> edges;loops[i]->GetEdges(edges);
             require(edges.GetSize()>0,"Surface taper does not support vertex loops");
@@ -2285,11 +2520,24 @@ extern "C" int vb_shape_tapered_face(const VbSolid *shape,const double direction
             boundary_cleanup.Clear();SmObjsDelete<SmCurve*> input_cleanup(&profiles);
             SmTArray<ULONG> chains;
             require(SmCurve::FixChainCurvesList(profiles,chains,2*tolerance,TRUE)==1,"Surface taper boundary must be one closed chain");
+            if (oblique) {
+                SmTArray<SmBSplineCurve *> spans;
+                SmObjsDelete<SmBSplineCurve *> span_cleanup(&spans);
+                for (ULONG j = 0; j < profiles.GetSize(); ++j)
+                    append_oblique_taper_spans(*static_cast<SmBSplineCurve *>(profiles[j]), spans);
+                require(spans.GetSize() <= 100000 - total_faces, "Surface taper wall resource limit");
+                total_faces += spans.GetSize();
+                SmTArray<SmCurve *> rails;
+                for (ULONG j = 0; j < spans.GetSize(); ++j) rails.Add(spans[j]);
+                add_oblique_taper_walls(*owner->value, rails, normal, height,
+                    orientation == SM_OT_OPPOSITE ? -offset : offset, tolerance, true, oblique_controls);
+                continue;
+            }
             std::unique_ptr<SmBrep> walls(new (*context) SmBrep());walls->SetTolerance(tolerance,FALSE);
             SmPrimitiveCreation producer(walls->GetInfiniteRegion(),0,TRUE);
             SmVector3d loop_normal=normal;
             check(producer.CreateTaperExtrude(profiles,height,orientation==SM_OT_OPPOSITE?-angle_degrees:angle_degrees,
-                0,loop_normal,round_corners?SM_OC_FILLET_CORNER:SM_OC_LINEAR_EXTENSION),"create tapered surface boundary walls");
+                0,loop_normal,corner_type),"create tapered surface boundary walls");
             input_cleanup.Clear(); // successful producer consumes its copied profiles
             SmTArray<SmFace*> faces;walls->GetFaces(faces);total_faces+=faces.GetSize();
             require(faces.GetSize()>0 && total_faces<=100000,"Surface taper wall resource limit");
@@ -2297,6 +2545,8 @@ extern "C" int vb_shape_tapered_face(const VbSolid *shape,const double direction
         }
         if(cap_ends) {
             check(shape->value->CopyFaces(source_faces,owner->value.get(),nullptr,FALSE),"retain original taper base cap");
+        }
+        if(cap_ends && !oblique) {
             check(owner->value->StitchAndOrient(),"stitch surface taper base");
             // With the actual base attached, only the offset end stays naked.
             // The native planar-face builder classifies nested top loops together.
@@ -2329,21 +2579,27 @@ extern "C" int vb_shape_tapered_face(const VbSolid *shape,const double direction
         check(owner->value->StitchAndOrient(),"stitch tapered surface extrusion");
         SmTArray<SmFace*> result_faces;owner->value->GetFaces(result_faces);
         require(result_faces.GetSize()>0 && result_faces.GetSize()<=100000,"Surface taper output resource limit");
-        require(!cap_ends || owner->value->IsManifoldSolid(),"Tapered surface extrusion did not close");
+        require(!cap_ends || oblique || owner->value->IsManifoldSolid(),"Tapered surface extrusion did not close");
         check(SmApiTurnToNurbs(owner->value.get()),"convert surface taper to NURBS");*out=owner.release();
     });
 }
 
 extern "C" int vb_shape_tapered_extrusion(const VbCurve *curve, const double direction[3],
-    double height, double angle_degrees, int round_corners, int cap_ends, double tolerance,
-    VbSolid **out, char *error, size_t capacity) {
+    double height, double angle_degrees, int corners, int cap_ends, int mode, double tolerance,
+    const double *cuts, size_t cut_count, VbSolid **out, char *error, size_t capacity) {
     if(out)*out=nullptr;
     return guarded(error,capacity,[&] {
         require(curve && curve->value && out && finite3(direction)
             && std::isfinite(height) && height!=0
             && std::isfinite(angle_degrees) && std::abs(angle_degrees)<90 && angle_degrees!=0
-            && (round_corners==0 || round_corners==1) && (cap_ends==0 || cap_ends==1)
+            && (cap_ends==0 || cap_ends==1)
             && std::isfinite(tolerance) && tolerance*0.001>0,"Invalid tapered extrusion input");
+        require((cuts || cut_count == 0) && cut_count < 4096 &&
+            curve->points.size() / 4 <= 16'000'000 / (cut_count + 1), "Taper profile partition limit");
+        enum { normal_taper, oblique_taper, directed_oblique_taper };
+        require(mode >= normal_taper && mode <= directed_oblique_taper, "Invalid taper mode");
+        const bool oblique = mode != normal_taper;
+        const auto corner_type = taper_corner_type(corners);
         const double offset=height*std::tan(angle_degrees*SM_PI/180.0);
         require(std::isfinite(offset) && offset!=0,"Unrepresentable tapered extrusion offset");
         SmVector3d normal(direction[0],direction[1],direction[2]);
@@ -2354,11 +2610,28 @@ extern "C" int vb_shape_tapered_extrusion(const VbCurve *curve, const double dir
         require(!cap_ends || curve->value->IsClosed(curve->value->GetNaturalInterval()),
                 "Capped tapered extrusion requires a closed profile");
         require(!curve->value->IsDegenerate(tolerance),"Degenerate tapered extrusion profile");
-        auto copy=copy_curve(*curve);
         auto *context=SmApiGetOrCreateContext();
         SmTArray<SmBSplineCurve*> segments;
         SmObjsDelete<SmBSplineCurve*> segment_cleanup(&segments);
-        check(copy->SubdivideAtDiscontinuity(*context,SM_CT_G1,segments),"split taper profile");
+        if (oblique) {
+            append_oblique_taper_spans(*curve->value, segments);
+        } else if (cuts) {
+            const auto domain = curve->value->GetNaturalInterval();
+            double start = domain.GetMin();
+            for (size_t i = 0; i <= cut_count; ++i) {
+                const double end = i == cut_count ? domain.GetMax() : cuts[i];
+                require(end > start && (i == cut_count || end < domain.GetMax()),
+                        "Taper partition parameters must be ordered and inside the profile domain");
+                auto segment = copy_curve(*curve);
+                SmExtent1d interval(start, end);
+                if (cut_count != 0) check(segment->Trim(interval, FALSE), "trim taper profile segment");
+                segments.Add(segment.release());
+                start = end;
+            }
+        } else {
+            auto copy = copy_curve(*curve);
+            check(copy->SubdivideAtDiscontinuity(*context,SM_CT_G1,segments),"split taper profile");
+        }
         require(segments.GetSize()>0 && segments.GetSize()<=100000,"Taper profile segment limit");
         SmTArray<SmCurve*> profiles;
         for(ULONG i=0;i<segments.GetSize();++i)profiles.Add(segments[i]);
@@ -2370,15 +2643,47 @@ extern "C" int vb_shape_tapered_extrusion(const VbCurve *curve, const double dir
         auto owner=std::make_unique<VbSolid>();
         owner->value.reset(new (*context) SmBrep());
         owner->value->SetTolerance(tolerance,FALSE);
-        SmPrimitiveCreation producer(owner->value->GetInfiniteRegion(),0,TRUE);
-        // On failure before caps the upstream producer retains these profiles.
-        // Success consumes them; clear the guard before further validation.
-        check(producer.CreateTaperExtrude(profiles,height,angle_degrees,cap_ends?3:0,normal,
-            round_corners?SM_OC_FILLET_CORNER:SM_OC_LINEAR_EXTENSION),"create tapered extrusion");
-        input_cleanup.Clear();
+        if (oblique) {
+            size_t controls = 0;
+            add_oblique_taper_walls(*owner->value, profiles, normal, height, offset, tolerance,
+                mode == oblique_taper && curve->value->IsClosed(curve->value->GetNaturalInterval()),
+                controls);
+            if (cap_ends) {
+                SmFace *base = nullptr;
+                const auto status = owner->value->CreatePlanarFaceWith3DCurves(
+                    owner->value->GetInfiniteRegion(), profiles, tolerance, base);
+                if (status == SM_SUCCESS) {
+                    input_cleanup.Clear();
+                } else {
+                    // Keep failure cleanup single-owner even after a partial cap.
+                    SmTArray<SmEdge *> edges;
+                    owner->value->GetEdges(edges);
+                    for (ULONG i = 0; i < edges.GetSize(); ++i) {
+                        auto *edge = edges[i];
+                        for (ULONG j = 0; j < profiles.GetSize(); ++j) {
+                            if (edge->GetCurve() == profiles[j]) {
+                                edge->SetCurve(nullptr, FALSE, FALSE, FALSE);
+                                break;
+                            }
+                        }
+                    }
+                }
+                check(status, "cap oblique taper base");
+                require(base, "Missing oblique taper base cap");
+            }
+            check(owner->value->StitchAndOrient(), "stitch oblique taper walls");
+        } else {
+            SmPrimitiveCreation producer(owner->value->GetInfiniteRegion(),0,TRUE);
+            // On failure before caps the upstream producer retains these profiles.
+            // Success consumes them; clear the guard before further validation.
+            SmTemporaryChangeValue<bool> partitions(vb_taper_use_supplied_partitions, cuts != nullptr);
+            check(producer.CreateTaperExtrude(profiles,height,angle_degrees,cap_ends?3:0,normal,
+                corner_type),"create tapered extrusion");
+            input_cleanup.Clear();
+        }
         SmTArray<SmFace*> faces;owner->value->GetFaces(faces);
         require(faces.GetSize()>0,"Empty tapered extrusion");
-        require(!cap_ends || owner->value->IsManifoldSolid(),"Tapered extrusion did not close");
+        require(!cap_ends || oblique || owner->value->IsManifoldSolid(),"Tapered extrusion did not close");
         check(SmApiTurnToNurbs(owner->value.get()),"convert tapered extrusion to NURBS");
         *out=owner.release();
     });

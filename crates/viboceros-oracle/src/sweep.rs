@@ -1,6 +1,9 @@
 use super::curve_join_close::CurveInput;
 use super::*;
-use viboceros_geometry::{SweepBlend, SweepEndPoints, SweepFrameStyle, SweepSection};
+use viboceros_geometry::{Sweep1, SweepBlend, SweepEndPoints, SweepFrameStyle, SweepSection};
+
+#[cfg(test)]
+mod refit_tests;
 
 #[cfg(test)]
 mod tests {
@@ -139,6 +142,10 @@ pub struct SweepFixture {
     #[serde(default)]
     pub refit_rail: bool,
     #[serde(default)]
+    pub untrimmed_miters: Option<bool>,
+    #[serde(default)]
+    pub refit_tolerance: Option<f64>,
+    #[serde(default)]
     pub start_point: Option<[f64; 3]>,
     #[serde(default)]
     pub end_point: Option<[f64; 3]>,
@@ -150,6 +157,11 @@ pub(super) fn run(
     tolerance: Tolerance,
 ) -> Result<(Value, u64), ProbeError> {
     let rail = fixture.rail.geometry()?;
+    if fixture.refit_tolerance.is_some() && fixture.rebuild_point_count != 0 {
+        return Err(ProbeError::FixtureInvariant(
+            "Sweep1 Refit and Rebuild are mutually exclusive",
+        ));
+    }
     if fixture.closed {
         return Err(ProbeError::FixtureInvariant(
             "closed sweep closure is not implemented",
@@ -185,24 +197,41 @@ pub(super) fn run(
         start: fixture.start_point.map(Point3::try_from).transpose()?,
         end: fixture.end_point.map(Point3::try_from).transpose()?,
     };
-    let build = || {
+    let build = || -> Result<Vec<NurbsSurface>, ProbeError> {
         if fixture.command {
-            command_surfaces(&rail, &sections, fixture, tolerance)
+            Ok(
+                command_results(&rail, &sections, fixture, tolerance, |brep| {
+                    brep.faces()
+                        .iter()
+                        .map(|face| face.surface().clone())
+                        .collect::<Vec<_>>()
+                })?
+                .into_iter()
+                .flatten()
+                .collect(),
+            )
         } else {
-            let rebuilt = if fixture.rebuild_point_count > 1 {
-                Some(
-                    viboceros_smlib::rebuild_sweep_sections(
-                        &sections,
-                        fixture.rebuild_point_count,
-                        tolerance,
-                    )
-                    .map_err(CommandError::from)?,
+            let (simplified, section_domain) = if let Some(distance) = fixture.refit_tolerance {
+                let (fits, domain) =
+                    Sweep1::refit_sections_with_domain(sections.clone(), distance)?;
+                (Some(fits), domain)
+            } else if fixture.rebuild_point_count > 1 {
+                (
+                    Some(
+                        viboceros_smlib::rebuild_sweep_sections(
+                            &sections,
+                            fixture.rebuild_point_count,
+                            tolerance,
+                        )
+                        .map_err(CommandError::from)?,
+                    ),
+                    None,
                 )
             } else {
-                None
+                (None, None)
             };
-            let sections = rebuilt.as_deref().unwrap_or(&sections);
-            let model = viboceros_smlib::sweep_model_with_point_ends(
+            let sections = simplified.as_deref().unwrap_or(&sections);
+            let mut model = viboceros_smlib::sweep_model_with_point_ends(
                 rail.as_ref(),
                 sections,
                 ends,
@@ -211,6 +240,11 @@ pub(super) fn run(
                 tolerance,
             )
             .map_err(CommandError::from)?;
+            if let Some(domain) = section_domain
+                && (sections.len() > 1 || ends.start.is_none() || ends.end.is_none())
+            {
+                model = model.try_with_section_domain(domain)?;
+            }
             let surface =
                 viboceros_smlib::sweep_surface(&model, true).map_err(CommandError::from)?;
             Ok(vec![surface])
@@ -251,16 +285,24 @@ pub(super) fn run(
     Ok((json!(records), if fixture.command { 0 } else { elapsed }))
 }
 
-fn command_surfaces(
+fn command_results<T>(
     rail: &viboceros_geometry::Curve3,
     sections: &[SweepSection],
     fixture: &SweepFixture,
     tolerance: Tolerance,
-) -> Result<Vec<NurbsSurface>, ProbeError> {
+    mut read: impl FnMut(&Brep) -> T,
+) -> Result<Vec<T>, ProbeError> {
     let registry = CommandRegistry::with_builtins();
     let mut document = Document::new(tolerance);
+    // Polyline recipes record chord-length stations in the rail's NURBS chart.
+    let rail_geometry = match rail {
+        viboceros_geometry::Curve3::Polyline(polyline) => {
+            Geometry::NurbsCurve(polyline.to_nurbs()?)
+        }
+        _ => Geometry::from(rail.clone()),
+    };
     let rail_id = document.add_geometry_with_attributes(
-        Geometry::from(rail.clone()),
+        rail_geometry,
         ObjectAttributes::on_layer(document.current_layer_id()).with_name("Rail"),
     )?;
     let mut ids = vec![rail_id];
@@ -287,6 +329,16 @@ fn command_surfaces(
     if fixture.rebuild_point_count != 0 {
         text.push_str(&format!(" Rebuild={}", fixture.rebuild_point_count));
     }
+    if let Some(distance) = fixture.refit_tolerance {
+        text.push_str(&format!(" Refit={distance}"));
+    }
+    if let Some(untrimmed) = fixture.untrimmed_miters {
+        text.push_str(if untrimmed {
+            " UntrimmedMiters=Yes"
+        } else {
+            " UntrimmedMiters=No"
+        });
+    }
     for (name, point) in [
         ("StartPoint", fixture.start_point),
         ("EndPoint", fixture.end_point),
@@ -296,14 +348,14 @@ fn command_surfaces(
         }
     }
     registry.execute(&mut document, &text)?;
-    let mut surfaces = Vec::new();
+    let mut results = Vec::new();
     for object in document.objects().filter(|o| !ids.contains(&o.id())) {
         let Geometry::Brep(brep) = object.geometry() else {
             return Err(ProbeError::FixtureInvariant(
                 "sweep command must create a BRep",
             ));
         };
-        surfaces.extend(brep.faces().iter().map(|f| f.surface().clone()));
+        results.push(read(brep));
     }
-    Ok(surfaces)
+    Ok(results)
 }

@@ -58,6 +58,12 @@ impl VibocerosApp {
         self.validate_match_surface();
         self.validate_fillet_surface();
         self.validate_curve_chamfer();
+        self.validate_curve_connect();
+        self.validate_curve_extend();
+        self.validate_curve_match();
+        self.validate_curve_seams();
+        self.validate_loft();
+        self.validate_surface_seam();
         self.validate_curve_fillet();
         self.validate_fillet_corners();
         self.validate_align();
@@ -68,6 +74,7 @@ impl VibocerosApp {
         self.validate_offset_surface();
         self.validate_curve_boolean();
         self.validate_chain();
+        self.validate_sweep_two_rails();
         self.validate_length_choices();
         self.validate_edge_pattern();
         self.validate_select_uv();
@@ -110,6 +117,11 @@ impl VibocerosApp {
             self.run_command();
         }
         if self.active_command.is_none()
+            && self.curve_connect_session.is_none()
+            && self.curve_extend_session.is_none()
+            && self.curve_match_session.is_none()
+            && self.curve_seam_session.is_none()
+            && self.surface_seam_session.is_none()
             && self.nested_measurement.is_none()
             && self.selection_menu.is_none()
             && self.object_prompt.is_none()
@@ -156,6 +168,7 @@ impl VibocerosApp {
         self.show_block_edit(ui.ctx());
         self.show_replace_block_chooser(ui.ctx());
         self.show_command_line(ui);
+        self.update_edge_blend_preview(ui.ctx());
         self.cutting_preview.poll();
         let _ = self.show_viewport_tabs(ui);
         let model_input_active = self.set_view_prompt.is_none() && !self.remember_copy_prompt;
@@ -183,7 +196,9 @@ impl VibocerosApp {
         } else {
             self.zoom_target
         };
-        let object_filter = if self.picking_mesh_trim_target() {
+        let object_filter = if self.picking_edge_blend_edit() {
+            Some(viboceros_command::ObjectSelectionFilter::Any)
+        } else if self.picking_mesh_trim_target() {
             None
         } else if self.selecting_insert_source() {
             Some(viboceros_command::ObjectSelectionFilter::MeshAndSubD)
@@ -237,6 +252,12 @@ impl VibocerosApp {
                 .as_ref()
                 .and_then(subcurve_prompt::SubcurvePrompt::temporary_reference)
                 .filter(|reference| reference.source().1.is_none())
+                .map(|reference| reference.object_id()),
+        );
+        selection_preview_ids.extend(
+            self.divide_subcurve_editor()
+                .and_then(|editor| editor.reference.as_ref())
+                .filter(|reference| reference.source().1.is_none() && reference.current(&self.document))
                 .map(|reference| reference.object_id()),
         );
         selection_preview_ids.extend(self.surface_offset_selected_points());
@@ -424,7 +445,6 @@ impl VibocerosApp {
                     | InteractiveCommand::DupFaceBorder { .. }
                     | InteractiveCommand::ExtractIsocurve { .. }
                     | InteractiveCommand::DomainFace
-                    | InteractiveCommand::SrfSeam { .. }
                     | InteractiveCommand::SplitSurfaceIsocurve { .. }
                     | InteractiveCommand::ExtendSrf { .. }
                     | InteractiveCommand::EvaluateUv { .. }
@@ -435,7 +455,11 @@ impl VibocerosApp {
             None
         }
         .filter(|_| plane_object_pick || model_input_active && self.plane_prompt.is_none());
-        let edge_pick = (self
+        let extend_source_pick = self.picking_curve_extend_source();
+        let loft_edge_pick = self.picking_loft_edges();
+        let sweep_rail_edge_pick = self.picking_sweep_edges() || self.picking_sweep_two_rail_edges();
+        let divide_subcurve_pick = self.picking_divide_subcurve_source();
+        let edge_pick = (extend_source_pick || loft_edge_pick || sweep_rail_edge_pick || self
             .edge_prompt
             .as_ref()
             .is_some_and(edge_commands::EdgePrompt::picking_edge)
@@ -448,7 +472,9 @@ impl VibocerosApp {
                 .as_ref()
                 .is_some_and(blend_surface::Prompt::selecting)
             || self.picking_face_edge()
+            || self.picking_curve_match_edge()
             || self.picking_subcurve_edge()
+            || divide_subcurve_pick
             || (self.picking_orient_curve()
                 || self.picking_orient_edge()
                 || self.picking_surface_offset_curve())
@@ -580,13 +606,26 @@ impl VibocerosApp {
                 && self.point_constraint.is_none())
             .then_some(reference.curve())
         });
+        let edge_curve = edge_curve.or_else(|| {
+            let reference = self.object_prompt.as_ref()?.divide_inputs.editor()?.reference.as_ref()?;
+            (model_input_active && self.plane_prompt.is_none() && reference.current(&self.document))
+                .then_some(reference.curve())
+        });
         let surface_path = self.surface_path_prompt.as_ref().filter(|_| {
             model_input_active
                 && self.plane_prompt.is_none()
                 && self.point_filter.is_none()
                 && self.point_constraint.is_none()
         });
-        let edge_curve = edge_curve.or_else(|| surface_path?.point_curve(&self.document));
+        let edge_curve = edge_curve
+            .or_else(|| surface_path?.point_curve(&self.document))
+            .or_else(|| {
+                self.curve_match_session
+                    .as_ref()
+                    .filter(|_| self.plane_prompt.is_none())?
+                    .guide()
+                    .map(|guide| guide.curve())
+            });
         let surface_path_extrusion = surface_path.and_then(|path| path.preview(&self.document));
         let surface_path_boundary =
             surface_path.and_then(|path| path.boundary_preview(&self.document));
@@ -639,6 +678,14 @@ impl VibocerosApp {
             .as_ref()
             .map_or_else(Vec::new, edge_commands::EdgePrompt::highlights);
         edge_highlights.extend(self.pipe_edge_highlights());
+        if let Some(prompt) = &self.loft_prompt {
+            edge_highlights.extend(prompt.edge_highlights());
+        }
+        if let Some(guide) = self.curve_match_guide()
+            && let Some(edge) = guide.source().1
+        {
+            edge_highlights.push(crate::viewport::EdgePick { object: guide.object_id(), edge });
+        }
         if let Some(prompt) = &self.hole_prompt {
             edge_highlights.extend(prompt.highlights());
         }
@@ -661,7 +708,9 @@ impl VibocerosApp {
             self.component_selection.valid_picks(&self.document);
         }
         let raw_mesh_face_highlights = self.component_selection.raw_face_picks(&self.document);
-        let mut component_highlights = self.component_selection.highlights(&self.document);
+        let edge_document =
+            edge_fillet::edit::source_document(&self.edge_blend_edit, &self.document);
+        let mut component_highlights = self.component_selection.highlights(edge_document);
         component_highlights.extend(path_boundary.and_then(|boundary| {
             let index = boundary.face?;
             // Untrimmed surfaces use the same face picker but have no BrepFace component.
@@ -736,11 +785,20 @@ impl VibocerosApp {
                     }
                 })
                 .or_else(|| {
-                    ((self.unjoin_prompt.is_some() || self.edge_fillet_prompt.is_some())
+                    ((self.unjoin_prompt.is_some()
+                        || self.edge_fillet_prompt.is_some()
+                            && !self.adjusting_edge_blend()
+                            && !self.edge_blend_waiting_for_next_size()
+                            && !self.picking_edge_blend_edit())
                         && model_input_active
                         && self.plane_prompt.is_none()
+                        && self.nested_measurement.is_none()
                         && !end_analysis_picking)
-                        .then_some(crate::viewport::ComponentPickFilter::Edges)
+                        .then_some(if self.picking_edge_blend_faces() {
+                            crate::viewport::ComponentPickFilter::BrepFaces
+                        } else {
+                            crate::viewport::ComponentPickFilter::Edges
+                        })
                 })
         });
         let component_pick = component_pick.or_else(|| {
@@ -854,7 +912,8 @@ impl VibocerosApp {
         let selecting_normal = model_input_active
             && (self.picking_line_normal() || self.selecting_move_normal_reference());
         let curve_or_edge_pick = edge_pick
-            && (self.picking_subcurve_edge()
+            && (extend_source_pick || loft_edge_pick || sweep_rail_edge_pick || self.picking_subcurve_edge()
+                || divide_subcurve_pick
                 || (self.picking_orient_curve()
                     || self.picking_orient_edge()
                     || self.picking_surface_offset_curve())
@@ -876,7 +935,7 @@ impl VibocerosApp {
                 || (self.picking_pipe_rail() && !self.picking_pipe_chain())
                 || self.picking_splop_reference_curve());
         let preview_document = surface_rebuild::viewport_document(
-            &self.document,
+            edge_document,
             self.boolean_two_prompt.as_ref().and_then(|p| p.scene()),
             self.blend_surface_prompt
                 .as_ref()
@@ -938,12 +997,16 @@ impl VibocerosApp {
                 self.viewports[self.active_viewport].construction_plane(),
             )
         });
-        let maelstrom_preview = self.maelstrom_session.as_ref().and_then(|s| {
-            s.preview(
-                self.active_command,
-                self.viewports[self.active_viewport].construction_plane(),
-            )
-        });
+        let maelstrom_preview = self
+            .maelstrom_session
+            .as_ref()
+            .filter(|_| self.circle_around_session.is_none() && self.tangent_session.is_none())
+            .and_then(|s| {
+                s.preview(
+                    self.active_command,
+                    self.viewports[self.active_viewport].construction_plane(),
+                )
+            });
         let surface_session = self
             .orient_surface_session
             .as_ref()
@@ -1031,7 +1094,7 @@ impl VibocerosApp {
                     extent: sources.extent,
                     result: self
                         .cutting_preview
-                        .result(sources, self.document.tolerance()),
+                        .result(draft, sources, self.document.tolerance()),
                 });
         let polygon_input = self
             .polygon_session
@@ -1052,7 +1115,10 @@ impl VibocerosApp {
             })
             .map(|s| s.input);
         let solid_axial_fit = model_input_active
-            .then(|| self.solid_axial_fit_preview())
+            .then(|| {
+                self.solid_axial_fit_preview()
+                    .or_else(|| self.maelstrom_fit_preview())
+            })
             .flatten();
         let tapered_extrusion = self
             .tapered_extrusion_session
@@ -1098,6 +1164,11 @@ impl VibocerosApp {
             .is_none()
             .then_some(self.point_constraint.filter(|_| model_input_active))
             .flatten();
+        let connect_first = self
+            .picking_curve_connect()
+            .then(|| self.connect_first_id())
+            .flatten();
+        let curve_connect_pick = model_input_active && connect_first.is_some();
         let selection_excluded_object = self
             .planar_boolean_prompt
             .as_ref()
@@ -1106,7 +1177,9 @@ impl VibocerosApp {
                 self.fillet_surface_prompt
                     .as_ref()
                     .and_then(|p| p.excluded())
-            });
+            })
+            .or(connect_first)
+            .or_else(|| self.curve_match_first_id());
         let selection_allowed_objects = self
             .offset_surface_session
             .as_ref()
@@ -1117,6 +1190,11 @@ impl VibocerosApp {
                     .as_ref()
                     .filter(|s| s.flipping())
                     .map(|s| s.ids())
+            })
+            .or_else(|| {
+                (self.plane_prompt.is_none() && self.nested_measurement.is_none())
+                    .then(|| self.divide_direction_sources())
+                    .flatten()
             })
             .or_else(|| {
                 self.object_prompt
@@ -1142,7 +1220,15 @@ impl VibocerosApp {
                             })
                     })
             });
-        let selection_allowed_objects = if self
+        let selection_allowed_objects = if self.picking_edge_blend_edit() {
+            Some(
+                self.document
+                    .selectable_objects()
+                    .filter(|object| object.geometry_snapshot().edge_blend_recipe().is_some())
+                    .map(|object| object.id())
+                    .collect(),
+            )
+        } else if self
             .select_uv_prompt
             .as_ref()
             .is_some_and(|p| p.selecting())
@@ -1344,6 +1430,77 @@ impl VibocerosApp {
         } else {
             None
         };
+        let edge_blend_double_click = self.edge_fillet_prompt.is_some()
+            && !self.picking_edge_blend_chain()
+            && component_pick == Some(crate::viewport::ComponentPickFilter::Edges);
+        let mut sweep_rail_highlights = self.sweep_two_rails
+            .as_ref()
+            .into_iter()
+            .flat_map(|session| session.rail_targets())
+            .filter(|target| matches!(target, viboceros_command::chain_selection::Target::Edge(..)))
+            .chain(self.sweep_session.iter().flat_map(sweep::Session::rail_targets))
+            .collect::<Vec<_>>();
+        let chain_highlights = self.chain_prompt.as_ref()
+            .map_or(length_highlights.as_slice(), |p| p.highlights());
+        let chain_highlights = if model_input_active && !sweep_rail_highlights.is_empty() {
+            sweep_rail_highlights.extend_from_slice(chain_highlights);
+            sweep_rail_highlights.as_slice()
+        } else {
+            chain_highlights
+        };
+        let chain_pick =
+            self.chain_prompt.is_some() && !self.picking_edge_blend_chain() && model_input_active;
+        let edge_handle_input = model_input_active
+            && self.plane_prompt.is_none()
+            && self.nested_measurement.is_none()
+            && !self.zoom_window_pending
+            && self.zoom_target.is_none();
+        let edge_blend_handles = if edge_handle_input {
+            self.edge_blend_size_handles()
+        } else {
+            Vec::new()
+        };
+        let edge_placement_curves = if edge_handle_input {
+            self.edge_handle_placement_curves(edge_document)
+                .unwrap_or_default()
+        } else {
+            Vec::new()
+        };
+        let edge_blend_handle_mode = self.edge_handle_mode(&edge_placement_curves);
+        let show_edge_blend_handles = self.show_edge_size_handles();
+        let sweep = self.sweep_session.as_ref().filter(|_| edge_handle_input);
+        let curve_seam_editor = self.curve_seam_session.as_ref()
+            .filter(|session| edge_handle_input && !session.selecting())
+            .map(|session| &session.editor)
+            .or_else(|| sweep.and_then(sweep::Session::seam_editor))
+            .or_else(|| self.sweep_two_rails.as_ref()
+                .filter(|_| edge_handle_input)
+                .and_then(sweep_two_rails::Session::seam_editor))
+            .or_else(|| self.object_prompt.as_ref()
+                .filter(|_| edge_handle_input)
+                .and_then(|pending| pending.divide.as_ref())
+                .and_then(|session| session.seam_editor(&self.document)));
+        let loft = self.loft_prompt.as_ref().filter(|_| edge_handle_input);
+        let surface_draft_wires = if edge_handle_input {
+            loft.map(loft::Prompt::preview_wires)
+                .or_else(|| self.sweep_session.as_ref().map(sweep::Session::preview_wires))
+                .or_else(|| self.sweep_two_rails.as_ref().map(sweep_two_rails::Session::preview_wires))
+                .unwrap_or(&[])
+        } else {
+            &[]
+        };
+        let sweep_slash = self.sweep_two_rails.as_ref()
+            .filter(|_| edge_handle_input)
+            .and_then(sweep_two_rails::Session::slash_input);
+        let divide_portions = self.object_prompt.as_ref()
+            .filter(|_| model_input_active)
+            .map_or_else(Vec::new, |pending| pending.divide_inputs.curves(&self.document).collect());
+        let seam_markers = curve_seam_editor.map(curve_seam::Editor::markers)
+            .or_else(|| sweep.and_then(sweep::Session::alignment_markers))
+            .or_else(|| loft.map(loft::Prompt::seam_markers));
+        let surface_seam = self.surface_seam_session.as_ref()
+            .filter(|_| edge_handle_input)
+            .and_then(surface_seam::Session::overlay);
         let viewports = &mut self.viewports;
         if let Some(render_state) = render_state {
             crate::viewport_gpu::set_viewport_count(render_state, viewports.len());
@@ -1408,6 +1565,15 @@ impl VibocerosApp {
                                 .map(|s| s.edges()),
                             soft_crease: self.soft_crease_prompt.as_ref().and_then(|p| p.overlay()),
                             drafting,
+                            evaluate_point: match self.active_command {
+                                Some(InteractiveCommand::EvaluatePoint {
+                                    options,
+                                    pending: None,
+                                }) if model_input_active && self.plane_prompt.is_none() => {
+                                    Some(options)
+                                }
+                                _ => None,
+                            },
                             angle_plane,
                             point_filter,
                             point_constraint,
@@ -1502,6 +1668,7 @@ impl VibocerosApp {
                                 object_filter
                             },
                             selection_excluded_object,
+                            curve_connect_pick,
                             selection_allowed_objects: selection_allowed_objects.as_ref(),
                             selection_preview: if self.surface_path_prompt.is_some()
                                 || plane_object_pick
@@ -1555,16 +1722,55 @@ impl VibocerosApp {
                                         .as_ref()
                                         .filter(|p| p.show_curve)
                                         .map(|p| &p.geometry.curve)
+                                })
+                                .or_else(|| {
+                                    self.ribbon_session
+                                        .as_ref()
+                                        .filter(|_| model_input_active && self.plane_prompt.is_none())
+                                        .and_then(|s| s.portion_preview(&self.document))
                                 }),
                             preview_polycurves: self
                                 .fillet_corners_session
                                 .as_ref()
                                 .filter(|_| model_input_active && self.plane_prompt.is_none())
                                 .map_or(&[], fillet_corners::Session::preview),
+                            edge_blend_curves: if model_input_active && self.plane_prompt.is_none()
+                            {
+                                self.edge_blend_preview.curves()
+                            } else {
+                                &[]
+                            },
+                            edge_blend_handles: &edge_blend_handles,
+                            show_edge_blend_handles,
+                            edge_blend_handle_mode,
                             preview_curves: self
-                                .face_create_session
+                                .ribbon_session
                                 .as_ref()
-                                .map(face_create::Session::preview_curves)
+                                .filter(|_| model_input_active && self.plane_prompt.is_none())
+                                .and_then(|s| s.preview_curves(&self.document))
+                                .or_else(|| {
+                                    self.curve_connect_session
+                                        .as_ref()
+                                        .filter(|_| curve_connect_pick)
+                                        .and_then(|s| s.preview_curves(&self.document))
+                                })
+                                .or_else(|| {
+                                    self.curve_match_session
+                                        .as_ref()
+                                        .filter(|_| model_input_active && self.plane_prompt.is_none())
+                                        .and_then(curve_match::Session::preview)
+                                })
+                                .or_else(|| {
+                                    self.curve_extend_session
+                                        .as_ref()
+                                        .filter(|_| model_input_active && self.plane_prompt.is_none())
+                                        .and_then(curve_extend::Session::preview)
+                                })
+                                .or_else(|| {
+                                    self.face_create_session
+                                        .as_ref()
+                                        .map(face_create::Session::preview_curves)
+                                })
                                 .or_else(|| {
                                     self.subd_ellipsoid_session
                                         .as_ref()
@@ -1719,6 +1925,7 @@ impl VibocerosApp {
                             component_preselection,
                             control_point_pick,
                             component_pick,
+                            edge_blend_double_click,
                             component_previews: self
                                 .edge_pattern_prompt
                                 .as_ref()
@@ -1727,19 +1934,16 @@ impl VibocerosApp {
                             raw_mesh_face_highlights: Some(&raw_mesh_face_highlights),
                             component_highlight_segments: &component_highlight_segments,
                             edge_pick,
-                            edge_contact_pick: matches!(
+                            edge_contact_pick: extend_source_pick || loft_edge_pick || matches!(
                                 self.edge_prompt,
                                 Some(edge_commands::EdgePrompt::Match(_))
                             ),
                             mesh_boundary_edges,
                             curve_or_edge_pick,
-                            chain_pick: self.chain_prompt.is_some() && model_input_active,
+                            chain_pick,
                             length_pick,
                             nested_length_guides: &nested_length_guides,
-                            chain_highlights: self
-                                .chain_prompt
-                                .as_ref()
-                                .map_or_else(|| length_highlights.as_slice(), |p| p.highlights()),
+                            chain_highlights,
                             point_deviation: deviation_view.as_ref(),
                             curve_deviation: curve_deviation_view.as_ref(),
                             edge_analysis: edge_analysis_view.as_ref(),
@@ -1759,6 +1963,15 @@ impl VibocerosApp {
                             edge_parameters,
                             edge_distance_parameters,
                             end_markers: &end_markers,
+                            curve_seams: seam_markers.as_deref().and_then(|markers| {
+                                curve_seam_editor.map(|editor| editor.overlay(markers, index))
+                                    .or_else(|| sweep?.alignment_overlay(markers))
+                                    .or_else(|| loft?.seam_overlay(markers, index))
+                            }),
+                            surface_draft_wires,
+                            curve_portions: &divide_portions,
+                            sweep_slash,
+                            surface_seam,
                             current_end_marker,
                             end_marker_color,
                             surface_corners: &tween_corner_controls,
@@ -1771,6 +1984,24 @@ impl VibocerosApp {
             }
             ui.advance_cursor_after_rect(available);
         });
+        if let Some((viewport, event)) = viewport_outputs
+            .iter()
+            .enumerate()
+            .find_map(|(viewport, output)| output.curve_seam_event.map(|event| (viewport, event)))
+            && self.apply_curve_seam_event(viewport, event)
+        {
+            ui.ctx().request_repaint();
+        }
+        if edge_handle_input {
+            self.update_loft_seam_preview(ui.ctx());
+        }
+        let surface_seam_contact = viewport_outputs
+            .iter()
+            .filter_map(|output| output.surface_seam_contact)
+            .max_by_key(|contact| contact.accept);
+        if self.update_surface_seam_contact(surface_seam_contact) {
+            ui.ctx().request_repaint();
+        }
         let parametric_menu_consumed = self.show_reparameterize_menu(ui, &viewport_outputs);
         let menu_action = self.show_selection_menu(ui);
         let mut menu_consumed = parametric_menu_consumed || menu_action.is_some();
@@ -1819,12 +2050,20 @@ impl VibocerosApp {
             }
         }
         let mut handled_action = false;
-        self.update_surface_path_boundary_preview(
+        if self.update_edge_blend_placement_hover(
             viewport_outputs
                 .iter()
-                .find_map(|output| output.edge_hover_parameter),
-            ui.ctx(),
-        );
+                .find_map(|output| output.edge_blend_placement_hover),
+        ) {
+            ui.ctx().request_repaint();
+        }
+        let edge_hover = viewport_outputs
+            .iter()
+            .find_map(|output| output.edge_hover_parameter);
+        if let Some(parameter) = edge_hover {
+            self.hover_divide_subcurve(parameter);
+        }
+        self.update_surface_path_boundary_preview(edge_hover, ui.ctx());
         let drafting_hover = viewport_outputs
             .iter()
             .enumerate()
@@ -1886,10 +2125,33 @@ impl VibocerosApp {
         let apex_hover = (model_input_active && self.plane_prompt.is_none())
             .then_some(resolved_drafting_hover)
             .flatten();
+        if self.update_edge_blend_distance_hover(apex_hover) {
+            ui.ctx().request_repaint();
+        }
         if self.update_surface_apex_hover(apex_hover) {
             ui.ctx().request_repaint();
         }
+        self.update_loft_pole_preview(apex_hover, ui.ctx());
+        if edge_handle_input {
+            self.update_sweep_preview(apex_hover, ui.ctx());
+            let slash_point = viewport_outputs.iter()
+                .filter_map(|output| output.sweep_slash_point)
+                .max_by_key(|pick| pick.accept);
+            self.update_sweep_two_rail_preview(
+                apex_hover,
+                slash_point.map(|pick| (pick.rail, pick.point)),
+                ui.ctx(),
+            );
+        }
         self.update_tapered_extrusion_preview(apex_hover, ui.ctx());
+        self.update_ribbon_preview(apex_hover, ui.ctx());
+        self.update_curve_extend_preview(apex_hover, ui.ctx());
+        self.update_curve_connect_preview(
+            viewport_outputs
+                .iter()
+                .find_map(|output| output.curve_connect_hover),
+            ui.ctx(),
+        );
         if self.observe_surface_extrusion_hover(apex_hover) {
             ui.ctx().request_repaint();
         }
@@ -1969,14 +2231,18 @@ impl VibocerosApp {
             }
             if !handled_action && !menu_consumed {
                 let direction_click = output.direction_click.is_some();
+                let edge_size_input = output.edge_blend_handle.is_some();
+                let slash_pick = output.sweep_slash_point.is_some_and(|pick| pick.accept);
                 handled_action = self.handle_viewport_action(output);
-                if handled_action && direction_click {
+                if handled_action && (direction_click || edge_size_input || slash_pick) {
                     ui.ctx().request_repaint();
                 }
             }
         }
         self.cutting_preview.update(
-            cutting_plan.filter(|_| cutting_draft == self.cutting_draft()),
+            cutting_draft
+                .filter(|_| cutting_draft == self.cutting_draft())
+                .zip(cutting_plan),
             cutting_sources,
             self.document.tolerance(),
             ui.ctx(),

@@ -18,6 +18,27 @@ toggle by name. Typed distances accept document units. Enter repeats the
 last signed distance. Failed geometry keeps the getter and frozen source
 faces available for retry. Esc cancels the command.
 
+Choose `ToBoundary` at the distance getter to pick a cutter face. The cutter
+getter also accepts `Direction`. A successful cut uses the actual cutter
+surface as its end cap, including oblique and warped cutters. The temporary
+taper uses the diagonal of the combined source and cutter bounds, so a narrow
+cutter or a collapsing inward taper can fail even close to the source.
+A cutter hole inside a normal sweep's section leaves an opening. A crossing
+hole can leave the full temporary sweep and report a failed cut. A contracting
+source opening certified to collapse during the temporary sweep is filled by
+a separate face at the base. An oblique sweep with gaps between adjacent walls
+retains its base-capped temporary sweep and reports a failed cut. A continuous
+oblique sweep can use a planar cutter or a bilinear cutter that projects
+one-to-one along the sweep direction. The cutter must span the section.
+A four-sided bilinear cutter can finish without adding geometry if it fits
+inside the full temporary sweep's world bounds, including the source
+surface's padded bounds.
+For an oblique sweep, an enclosed hole in a planar or warped cutter rejects
+the cut and keeps the getter open for another pick. A crossing hole can leave
+the full temporary sweep and report a failed cut while retaining the source.
+Holes outside the section leave it intact. Partial results from collapse
+still need qualification for slanted sweeps.
+
 With source objects selected:
 
 ```text
@@ -27,6 +48,7 @@ ExtrudeSrfTapered 0,0,0 0,0,2 DraftAngle=10 DeleteInput=Yes
 ExtrudeSrfTapered 2 Face=0 DraftAngle=0
 ExtrudeSrfTapered 2 Faces=0,2 Direction=0,0,1 Solid=No
 ExtrudeSrfTapered 2 Faces=All
+ExtrudeSrfTapered ToBoundary=cutter-id:face-index DraftAngle=-10
 ```
 
 `FaceRefs=id:index,...` explicitly addresses original faces without object
@@ -40,16 +62,19 @@ and its signed distance. Numeric
 distance uses the native plane normal of a planar face, oriented toward its
 largest positive world component. Curved faces use the active CPlane normal.
 An explicit direction overrides this policy. Reversing the axis with
-`Direction` reverses the draft. Nonzero draft on a planar face
-currently requires extrusion normal to its plane. Zero draft uses the existing
-exact face translation, including oblique sweeps and curved end caps.
+`Direction` reverses the draft. Slanted sweeps of planar faces offset each
+boundary span in the direction perpendicular to its tangent and the sweep axis.
+`Solid=Yes` keeps the actual source face at the base and leaves the far end open.
+`Solid=No` creates separate objects for walls that have no shared edges. Zero
+draft uses the exact face translation, including oblique sweeps and curved end caps.
 
-Sharp corners use extended offset joints; Round uses native fillets. Each source
+`Corners=Sharp` extends the offset segments, `Round` joins them with circular
+arcs, and `Smooth` uses cubic tangent joins. Each source
 loop is tapered separately, with reversed draft for holes. With Solid=Yes,
 source faces copy as the base, stitching joins their boundaries to the walls,
 and the native planar-face builder caps the remaining nested top loops together.
-The top must be planar for nonzero draft. Solid=No creates walls only and also
-supports nonplanar source boundaries. A requested solid must close as a manifold.
+The top must be planar to receive a cap. `Solid=No` creates walls only and also
+supports nonplanar source boundaries.
 
 DeleteInput removes extruded source faces; any remainder retains its object
 identity, attributes and groups. All output and remainders stage before document
@@ -61,8 +86,9 @@ tolerance and control/face resource checks; input geometry stays unchanged.
 
 Nonplanar offset ends cannot currently be capped for nonzero draft. Seam/vertex
 loops, unsupported imports, zero displacement and invalid angles decline.
-Angles must be finite and strictly between -90 and 90 degrees. Smooth corners,
-nonzero oblique planar sweeps and ToBoundary remain future work. Self-intersecting offsets,
+Angles must be finite and strictly between -90 and 90 degrees. Axes in the
+profile plane and corner treatment near the normal still need qualification.
+Self-intersecting offsets,
 collapsing profiles, touching holes and near-degenerate cases require broader
 qualification. Native UV trims can be closed within tolerance without identical
 endpoint coordinates; the pure certified trimmed-bounds query can decline those
@@ -80,8 +106,9 @@ tight bounds. The pending Rhino recipe joins copied edge curves, calls public
 retains the actual base face and caps the planar top. Zero draft uses public
 BrepFace.CreateExtrusion. Mock tests cover SDK dispatch and owned-object cleanup.
 Headless Rhino 8 command captures cover signed distances, direction and
-base-point input, remembered settings and source selection. The rectangular
-inward draft in the capture subdivides its walls into more faces. See
+base-point input, remembered settings and source selection. Boundary captures
+cover flat, oblique and warped cutters, crossings at holes, and coincident caps.
+Rhino subdivides planar inward taper walls into more faces. See
 [qualification](../surface-tapered-extrusion-qualification.json) and
 [Rhino's command reference](https://docs.mcneel.com/rhino/8/help/en-us/commands/extrudesrftapered.htm).
 

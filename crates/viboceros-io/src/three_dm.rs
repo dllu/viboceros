@@ -32,9 +32,13 @@ pub use check::{
     GeometryCheck, GeometryCheckStatus, check_3dm_geometry, check_3dm_geometry_with_tolerance,
     check_3dm_instance_reference,
 };
+mod annotation_data;
+mod leader_data;
 #[cfg(test)]
 mod nested_codec_tests;
 mod point_cloud_data;
+mod text_annotation_data;
+mod text_dot_data;
 
 const ERROR_CAPACITY: usize = 4096;
 const OBJECT_POINT: c_int = 1;
@@ -50,6 +54,9 @@ const OBJECT_ARC: c_int = 10;
 const OBJECT_INSTANCE: c_int = 11;
 const OBJECT_SUBD: c_int = 12;
 const OBJECT_EXTRUSION: c_int = 13;
+const OBJECT_TEXT_DOT: c_int = 14;
+const OBJECT_LEADER: c_int = 15;
+const OBJECT_TEXT: c_int = 16;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ThreeDmLayer {
@@ -167,6 +174,9 @@ pub enum ThreeDmGeometry {
         transform: viboceros_geometry::AffineTransform3,
     },
     Point(Point3),
+    TextDot(viboceros_geometry::TextDot),
+    Text(viboceros_geometry::TextAnnotation),
+    Leader(viboceros_geometry::Leader),
     PointCloud(PointCloud3),
     Line(LineSegment),
     Arc(CircularArc3),
@@ -182,6 +192,7 @@ pub enum ThreeDmGeometry {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ThreeDmDefinition {
+    pub id: uuid::Uuid,
     pub name: String,
     pub members: Vec<ThreeDmObject>,
 }
@@ -227,6 +238,7 @@ impl ThreeDmObject {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ThreeDmModel {
+    pub annotation_style: viboceros_geometry::AnnotationStyle,
     /// Retained native meshing controls; edited density and plane settings override them.
     pub analysis_mesh_parameters: Option<std::sync::Arc<[u8]>>,
     pub analysis_simple_planes: bool,
@@ -258,6 +270,7 @@ impl ThreeDmModel {
     ) -> Self {
         let current_layer_index = (!layers.is_empty()).then_some(0);
         Self {
+            annotation_style: Default::default(),
             definitions: Vec::new(),
             analysis_subd_density: Default::default(),
             analysis_nurbs_density: Default::default(),
@@ -597,6 +610,7 @@ pub fn write_3dm_file(
         }
         definitions.push(ffi::ViboWriteDefinition {
             name: definition_names[index].as_ptr(),
+            id: *definition.id.as_bytes(),
             first_object,
             object_count: prepared.len() - first_object,
             bounds: definition_bounds[index],
@@ -835,6 +849,7 @@ pub fn write_3dm_file(
             .map_err(|_| ThreeDmError::InvalidModel("current layer index exceeds 3DM range".into()))
     })?;
     let mut error = [0 as c_char; ERROR_CAPACITY];
+    let annotation_style = model.annotation_style.archive();
     // SAFETY: all pointers reference immutable vectors and C strings retained
     // for the duration of this synchronous call. The bridge catches exceptions.
     let success = unsafe {
@@ -858,6 +873,8 @@ pub fn write_3dm_file(
                 .analysis_mesh_parameters
                 .as_ref()
                 .map_or(0, |p| p.len()),
+            pointer_or_null(annotation_style),
+            annotation_style.len(),
             pointer_or_null(&layers),
             layers.len(),
             current_layer_index,
@@ -1070,6 +1087,7 @@ fn decode_model(
         }
     }
     let mut model = ThreeDmModel {
+        annotation_style: decode_annotation_style(handle)?,
         analysis_nurbs_density: Default::default(),
         analysis_subd_density: Default::default(),
         analysis_simple_planes: false,
@@ -1093,6 +1111,16 @@ fn decode_model(
     };
     analysis_mesh::apply(handle, &mut model, false)?;
     blocks::decode_definitions(handle, model)
+}
+
+fn decode_annotation_style(
+    handle: &ModelHandle,
+) -> Result<viboceros_geometry::AnnotationStyle, ThreeDmError> {
+    let mut count = 0;
+    // SAFETY: the live handle owns the returned style bytes, and count is an out-parameter.
+    let bytes = unsafe { ffi::vibo_3dm_annotation_style(handle.0.as_ptr(), &mut count) };
+    viboceros_geometry::AnnotationStyle::from_archive(ffi_slice(handle, bytes, count)?)
+        .ok_or(ThreeDmError::MalformedBridge("invalid active annotation style"))
 }
 
 fn decode_named_views(handle: &ModelHandle) -> Result<Vec<ThreeDmNamedView>, ThreeDmError> {
@@ -1320,6 +1348,20 @@ fn decode_object(
                 definition_index: indices[0] as usize,
                 transform: blocks::affine(coordinates)?,
             }
+        }
+        OBJECT_LEADER if knots_u.is_empty() && knots_v.is_empty() && indices.is_empty() => {
+            ThreeDmGeometry::Leader(leader_data::decode(coordinates, geometry_data)?)
+        }
+        OBJECT_TEXT if knots_u.is_empty() && knots_v.is_empty() && indices.is_empty() => {
+            ThreeDmGeometry::Text(text_annotation_data::decode(coordinates, geometry_data)?)
+        }
+        OBJECT_TEXT_DOT
+            if coordinates.len() == 3
+                && knots_u.is_empty()
+                && knots_v.is_empty()
+                && indices.is_empty() =>
+        {
+            ThreeDmGeometry::TextDot(text_dot_data::decode(point(coordinates)?, geometry_data)?)
         }
         OBJECT_POINT
             if coordinates.len() == 3
@@ -1783,6 +1825,42 @@ impl ObjectPayload {
                 })?],
                 geometry_data: Vec::new(),
             },
+            ThreeDmGeometry::Leader(leader) => Self {
+                object_type: OBJECT_LEADER,
+                degree_u: 0,
+                degree_v: 0,
+                control_point_count_u: 0,
+                control_point_count_v: 0,
+                coordinates: leader_data::coordinates(leader),
+                knots_u: Vec::new(),
+                knots_v: Vec::new(),
+                indices: Vec::new(),
+                geometry_data: leader_data::encode(leader),
+            },
+            ThreeDmGeometry::Text(text) => Self {
+                object_type: OBJECT_TEXT,
+                degree_u: 0,
+                degree_v: 0,
+                control_point_count_u: 0,
+                control_point_count_v: 0,
+                coordinates: text_annotation_data::coordinates(text),
+                knots_u: Vec::new(),
+                knots_v: Vec::new(),
+                indices: Vec::new(),
+                geometry_data: text_annotation_data::encode(text),
+            },
+            ThreeDmGeometry::TextDot(dot) => Self {
+                object_type: OBJECT_TEXT_DOT,
+                degree_u: 0,
+                degree_v: 0,
+                control_point_count_u: 0,
+                control_point_count_v: 0,
+                coordinates: dot.point().to_array().to_vec(),
+                knots_u: Vec::new(),
+                knots_v: Vec::new(),
+                indices: Vec::new(),
+                geometry_data: text_dot_data::encode(dot),
+            },
             ThreeDmGeometry::Point(point) => Self {
                 object_type: OBJECT_POINT,
                 degree_u: 0,
@@ -2109,6 +2187,7 @@ mod ffi {
     #[repr(C)]
     pub struct ViboWriteDefinition {
         pub name: *const c_char,
+        pub id: [u8; 16],
         pub first_object: usize,
         pub object_count: usize,
         pub bounds: [f64; 6],
@@ -2322,6 +2401,7 @@ mod ffi {
             model: *const ViboThreeDmModel,
             index: usize,
             name: *mut *const c_char,
+            id: *mut u8,
             first: *mut usize,
             count: *mut usize,
         ) -> c_int;
@@ -2430,6 +2510,8 @@ mod ffi {
             analysis_simple_planes: u8,
             analysis_parameters: *const u8,
             analysis_parameter_count: usize,
+            annotation_style: *const u8,
+            annotation_style_count: usize,
             layers: *const ViboWriteLayer,
             layer_count: usize,
             current_layer_index: i32,
@@ -2460,6 +2542,10 @@ mod ffi {
             for_document: u8,
             parameters: *mut ViboAnalysisParameters,
         ) -> c_int;
+        pub fn vibo_3dm_annotation_style(
+            model: *const ViboThreeDmModel,
+            count: *mut usize,
+        ) -> *const u8;
     }
 }
 

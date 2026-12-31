@@ -182,12 +182,17 @@ mod curve_apex;
 mod curve_array;
 mod curve_boolean;
 mod curve_chamfer;
+mod curve_connect;
+mod curve_extend;
+mod curve_match;
 mod curve_deviation;
 mod curve_extrusion;
 mod curve_fillet;
 mod curve_offset;
 mod curve_preview;
 mod curve_prompt;
+mod curve_seam;
+mod surface_seam;
 mod curve_selection;
 mod cutting_preview;
 mod direction;
@@ -196,6 +201,7 @@ mod distance;
 mod distribute;
 mod domain;
 mod draft_angle_analysis;
+mod draft_worker;
 mod drafting_controls;
 mod drafting_input;
 mod edge_analysis;
@@ -227,6 +233,7 @@ mod selection_input;
 mod shortcuts;
 mod sidebar;
 mod sweep;
+mod sweep_two_rails;
 mod ui;
 mod viewport_input;
 use interactive_state::{
@@ -455,12 +462,26 @@ pub struct VibocerosApp {
     planar_boolean_prompt: Option<planar_boolean::Prompt>,
     tween_surfaces_prompt: Option<tween_surfaces::Prompt>,
     loft_prompt: Option<loft::Prompt>,
+    loft_snap_to_knots: bool,
+    loft_options: viboceros_command::loft::Options,
+    loft_simplification: loft::SimplificationValues,
     sweep_session: Option<sweep::Session>,
+    sweep_options: viboceros_command::sweep::Options,
+    sweep_two_rails: Option<sweep_two_rails::Session>,
     blend_surface_prompt: Option<blend_surface::Prompt>,
     fillet_surface_prompt: Option<fillet_surface::Prompt>,
     curve_fillet_session: Option<curve_fillet::Session>,
     fillet_corners_session: Option<fillet_corners::Session>,
     curve_chamfer_session: Option<curve_chamfer::Session>,
+    curve_connect_session: Option<curve_connect::Session>,
+    curve_extend_session: Option<curve_extend::Session>,
+    curve_extend_preferences: [curve_extend::Preferences; 2],
+    curve_match_session: Option<curve_match::Session>,
+    curve_seam_session: Option<curve_seam::Session>,
+    curve_seam_snap_to_knots: bool,
+    surface_seam_session: Option<surface_seam::Session>,
+    surface_seam_mode: viboceros_geometry::SurfaceKnotDirection,
+    curve_match_options: viboceros_command::match_curve::Options,
     curve_boolean_prompt: Option<curve_boolean::Prompt>,
     reparameterize_prompt: Option<reparameterize::Prompt>,
     direction_session: Option<direction::Session>,
@@ -479,6 +500,11 @@ pub struct VibocerosApp {
     shell_prompt: Option<shell::ShellPrompt>,
     merge_face_prompt: Option<merge_coplanar_face::Prompt>,
     edge_fillet_prompt: Option<edge_fillet::Prompt>,
+    edge_blend_edit: Option<edge_fillet::Edit>,
+    edge_blend_adjustment: edge_fillet::Adjustment,
+    edge_blend_faces: Option<edge_fillet::FaceEdgeSelection>,
+    edge_selection_history: edge_fillet::EdgeSelectionHistory,
+    edge_blend_preview: edge_fillet::Preview,
     crease_prompt: Option<crease::Prompt>,
     soft_crease_prompt: Option<soft_crease::Prompt>,
     component_selection: component_selection::ComponentSelection,
@@ -674,12 +700,29 @@ impl VibocerosApp {
             planar_boolean_prompt: None,
             tween_surfaces_prompt: None,
             loft_prompt: None,
+            loft_snap_to_knots: true,
+            loft_options: Default::default(),
+            loft_simplification: Default::default(),
             sweep_session: None,
+            sweep_options: Default::default(),
+            sweep_two_rails: None,
             blend_surface_prompt: None,
             fillet_surface_prompt: None,
             curve_fillet_session: None,
             fillet_corners_session: None,
             curve_chamfer_session: None,
+            curve_connect_session: None,
+            curve_extend_session: None,
+            curve_extend_preferences: Default::default(),
+            curve_match_session: None,
+            curve_seam_session: None,
+            curve_seam_snap_to_knots: true,
+            surface_seam_session: None,
+            surface_seam_mode: viboceros_geometry::SurfaceKnotDirection::Both,
+            curve_match_options: viboceros_command::match_curve::Options {
+                continuity: viboceros_geometry::CurveBlendContinuity::Curvature,
+                ..Default::default()
+            },
             curve_boolean_prompt: None,
             reparameterize_prompt: None,
             direction_session: None,
@@ -698,6 +741,11 @@ impl VibocerosApp {
             shell_prompt: None,
             merge_face_prompt: None,
             edge_fillet_prompt: None,
+            edge_blend_edit: None,
+            edge_blend_adjustment: Default::default(),
+            edge_blend_faces: None,
+            edge_selection_history: edge_fillet::EdgeSelectionHistory::default(),
+            edge_blend_preview: edge_fillet::Preview::default(),
             crease_prompt: None,
             soft_crease_prompt: None,
             component_selection,
@@ -979,16 +1027,25 @@ impl VibocerosApp {
         {
             return;
         }
-        if self.continue_sweep_point_option(&input) || self.continue_loft_point_option(&input) {
+        if self.continue_sweep_point_option(&input)
+            || self.continue_loft_point_option(&input)
+            || self.continue_sweep_two_rail_point_option(&input)
+        {
             return;
         }
         if self.curve_line.is_some() && self.try_continue_curve_line(&input) {
+            return;
+        }
+        if self.curve_extend_owns_keyword(&input) && self.continue_curve_extend(&input) {
             return;
         }
         if self.try_one_shot_snap(&input) {
             return;
         }
         if self.continue_project_plane_name_input(&input) {
+            return;
+        }
+        if self.plane_prompt.is_none() && self.try_continue_evaluate_point(&input) {
             return;
         }
         if self.plane_prompt.is_none() && self.try_continue_remap_cplane(&input) {
@@ -1033,7 +1090,12 @@ impl VibocerosApp {
         if self.continue_curve_boolean(&input) {
             return;
         }
-        if self.continue_curve_chamfer(&input)
+        if self.continue_curve_connect(&input)
+            || self.continue_curve_extend(&input)
+            || self.continue_curve_match(&input)
+            || self.continue_curve_seam(&input)
+            || self.continue_surface_seam(&input)
+            || self.continue_curve_chamfer(&input)
             || self.continue_curve_fillet(&input)
             || self.continue_fillet_corners(&input)
         {
@@ -1195,11 +1257,17 @@ impl VibocerosApp {
             || self.start_refinement(&input)
             || self.start_reparameterize(&input)
             || self.start_curve_boolean(&input)
+            || self.start_curve_connect(&input)
+            || self.start_curve_extend(&input)
+            || self.start_curve_match(&input)
+            || self.start_curve_seam(&input)
+            || self.start_surface_seam(&input)
             || self.start_curve_chamfer(&input)
             || self.start_curve_fillet(&input)
             || self.start_fillet_surface(&input)
             || self.start_loft(&input)
-            || self.start_sweep_point_input(&input)
+            || self.start_sweep_getter(&input)
+            || self.start_sweep_two_rails(&input)
             || self.start_tween_surfaces(&input)
             || self.start_planar_boolean(&input)
             || self.start_boolean_two(&input)
@@ -1225,6 +1293,7 @@ impl VibocerosApp {
             || self.start_solid_axial(&input)
             || self.start_subd_axial(&input)
             || self.start_curve_offset(&input)
+            || self.start_ribbon(&input, false)
             || self.try_start_object_prompt(&input)
             || self.try_start_interactive_command(&input)
         {
@@ -1281,6 +1350,11 @@ impl VibocerosApp {
             || self.continue_offset_surface(input)
             || self.continue_ribbon(input)
             || self.continue_surface_point_grid(input)
+            || self.continue_curve_connect(input)
+            || self.continue_curve_extend(input)
+            || self.continue_curve_match(input)
+            || self.continue_curve_seam(input)
+            || self.continue_surface_seam(input)
             || self.continue_curve_chamfer(input)
             || self.continue_curve_fillet(input)
             || self.continue_fillet_corners(input)
@@ -1295,6 +1369,7 @@ impl VibocerosApp {
             || self.try_continue_angle(input)
             || self.try_continue_circle(input)
             || self.try_continue_arc(input)
+            || self.try_continue_evaluate_point(input)
             || self.try_continue_evaluate_uv(input)
             || self.try_continue_align(input)
         {
@@ -1338,7 +1413,10 @@ impl VibocerosApp {
                         && value.trim_start_matches('_').eq_ignore_ascii_case("View")
                 })
         });
-        let command_input = if (draft_angle_command || project_view) && !has_view_direction {
+        let sweep_options = self.direct_sweep_options(input);
+        let command_input = if let Some(options) = &sweep_options {
+            std::borrow::Cow::Owned(format!("Sweep1 {}", options.arguments()))
+        } else if (draft_angle_command || project_view) && !has_view_direction {
             let [x, y, z] = self.viewports[self.active_viewport]
                 .viewward_direction()
                 .to_array();
@@ -1351,6 +1429,7 @@ impl VibocerosApp {
                 name.trim_start_matches(['_', '-'])
                     .eq_ignore_ascii_case("CrvDeviation")
             }) && self.commands.curve_deviation_view(&self.document).is_some();
+        let picking_tapered_boundary = self.picking_tapered_boundary();
         if !continuing_curve_deviation {
             self.cancel_interactive_command(false);
         }
@@ -1392,6 +1471,9 @@ impl VibocerosApp {
         });
         match result {
             Ok(message) => {
+                if let Some(options) = &sweep_options {
+                    self.remember_sweep_options(options);
+                }
                 if let Some(before) = previous_faces {
                     self.component_selection
                         .mark_raw_pattern_faces(&self.document, &before);
@@ -1413,11 +1495,13 @@ impl VibocerosApp {
             Err(error) => {
                 self.command_file.fail_dispatch();
                 self.push_log(format!("Error: {error}"));
-                // A rejected boundary finishes its picker and can leave an undoable solid.
-                matches!(
-                    error,
-                    viboceros_command::CommandError::SurfaceExtrusionBoundaryRejected
-                )
+                // The tapered picker handles rejection based on whether the
+                // command committed a fallback sweep.
+                !picking_tapered_boundary
+                    && matches!(
+                        error,
+                        viboceros_command::CommandError::SurfaceExtrusionBoundaryRejected
+                    )
             }
         }
     }

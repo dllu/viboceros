@@ -29,6 +29,9 @@ namespace {
 using vibo_camera::read_view_camera;
 using vibo_camera::write_view_camera;
 
+// OpenNURBS archives and dimension styles use the same mutable font tables.
+std::mutex annotation_archive_mutex;
+
 struct BridgeLayer {
   int32_t source_index = 0;
   std::string name;
@@ -91,7 +94,30 @@ struct BridgeObject {
   std::vector<std::pair<std::string, std::string>> geometry_user_text;
 };
 
-struct BridgeDefinition { std::string name; size_t first_object=0; size_t object_count=0; };
+struct BridgeDefinition {
+  std::string name;
+  ON_UUID id = ON_nil_uuid;
+  size_t first_object = 0;
+  size_t object_count = 0;
+};
+
+void uuid_to_bytes(const ON_UUID& id, uint8_t* bytes) {
+  for (unsigned i = 0; i < 4; ++i) bytes[i] = static_cast<uint8_t>(id.Data1 >> (24 - 8*i));
+  bytes[4] = static_cast<uint8_t>(id.Data2 >> 8);
+  bytes[5] = static_cast<uint8_t>(id.Data2);
+  bytes[6] = static_cast<uint8_t>(id.Data3 >> 8);
+  bytes[7] = static_cast<uint8_t>(id.Data3);
+  std::copy_n(id.Data4, 8, bytes + 8);
+}
+
+ON_UUID uuid_from_bytes(const uint8_t* bytes) {
+  ON_UUID id{};
+  for (unsigned i = 0; i < 4; ++i) id.Data1 = (id.Data1 << 8) | bytes[i];
+  id.Data2 = static_cast<uint16_t>((bytes[4] << 8) | bytes[5]);
+  id.Data3 = static_cast<uint16_t>((bytes[6] << 8) | bytes[7]);
+  std::copy_n(bytes + 8, 8, id.Data4);
+  return id;
+}
 
 void begin_open_nurbs() { vibo_begin_open_nurbs(); }
 
@@ -273,6 +299,28 @@ class ByteReader {
     return true;
   }
 
+  bool CString(std::string& value) {
+    if (Remaining() == 0) {
+      return false;
+    }
+    const auto* start = bytes_ + position_;
+    const auto* end = static_cast<const uint8_t*>(std::memchr(start, 0, Remaining()));
+    if (end == nullptr) {
+      return false;
+    }
+    const size_t size = static_cast<size_t>(end - start);
+    value.assign(reinterpret_cast<const char*>(start), size);
+    position_ += size + 1;
+    return true;
+  }
+
+  const uint8_t* Take(size_t count) {
+    if (count > Remaining()) return nullptr;
+    const auto* start = bytes_ + position_;
+    position_ += count;
+    return start;
+  }
+
   size_t Remaining() const { return count_ - position_; }
   bool Finished() const { return position_ == count_; }
 
@@ -281,6 +329,11 @@ class ByteReader {
   size_t count_;
   size_t position_ = 0;
 };
+
+#include "text_dot_data.h"
+#include "annotation_style.h"
+#include "leader_data.h"
+#include "annotation_text.h"
 
 bool append_point(const ON_Point& point, BridgeObject& output) {
   const ON_3dPoint value = point.point;
@@ -1427,7 +1480,7 @@ ON_PolyCurve* polycurve_for(const uint8_t* bytes, size_t count,
 }
 
 ON_Object* geometry_for(const ViboWriteObject& source, std::string& error,
-                        bool validate = true) {
+                        bool validate = true, ONX_Model* model = nullptr) {
   if (!finite_coordinates(source.coordinates, source.coordinate_count) ||
       !finite_coordinates(source.knots_u, source.knot_u_count) ||
       !finite_coordinates(source.knots_v, source.knot_v_count)) {
@@ -1447,6 +1500,12 @@ ON_Object* geometry_for(const ViboWriteObject& source, std::string& error,
       }
       return vibo_subd::decode(source.geometry_data, source.geometry_data_count).release();
     }
+    case VIBO_OBJECT_TEXT_DOT:
+      return decode_text_dot(source, error);
+    case VIBO_OBJECT_LEADER:
+      return decode_leader(source, model, error);
+    case VIBO_OBJECT_TEXT:
+      return decode_model_text(source, model, error);
     case VIBO_OBJECT_POINT: {
       if (source.coordinate_count != 3) {
         error = "a point must contain three coordinates";
@@ -1975,7 +2034,13 @@ bool read_geometry_metadata(const ONX_Model& model, const ON_Geometry* geometry,
 bool read_geometry_object(const ONX_Model& model, const ON_Geometry* geometry,const ON_3dmObjectAttributes* attributes,BridgeObject& object, double model_tolerance) {
       if(!read_geometry_metadata(model,geometry,attributes,object)) return false;
       bool supported = false;
-      if (const ON_Point* point = ON_Point::Cast(geometry)) {
+      if (const ON_TextDot* dot = ON_TextDot::Cast(geometry)) {
+        supported = append_text_dot(*dot, object);
+      } else if (const ON_Leader* leader = ON_Leader::Cast(geometry)) {
+        supported = append_leader(model, *leader, object);
+      } else if (const ON_Text* text = ON_Text::Cast(geometry)) {
+        supported = append_model_text(model, *text, object);
+      } else if (const ON_Point* point = ON_Point::Cast(geometry)) {
         supported = append_point(*point, object);
       } else if (const ON_PointCloud* cloud = ON_PointCloud::Cast(geometry)) {
         supported = append_point_cloud(*cloud, object);
@@ -2032,6 +2097,7 @@ struct ViboThreeDmModel {
   double angle_tolerance = ON_PI / 180.0;
   ON_MeshParameters analysis_stored, analysis_document;
   std::vector<uint8_t> analysis_stored_bytes, analysis_document_bytes;
+  std::vector<uint8_t> annotation_style;
   uint32_t unit_system = 0;
   double meters_per_unit = 1.0;
   std::string unit_name;
@@ -2059,6 +2125,7 @@ extern "C" int32_t vibo_3dm_read_mode(const char* path, uint8_t structural,
 
   try {
     begin_open_nurbs();
+    const std::lock_guard lock(annotation_archive_mutex);
     ON_wString diagnostics;
     ON_TextLog log(diagnostics);
     ONX_Model source;
@@ -2073,6 +2140,10 @@ extern "C" int32_t vibo_3dm_read_mode(const char* path, uint8_t structural,
     }
 
     auto decoded = std::make_unique<ViboThreeDmModel>();
+    if (!vibo_annotation::retain(source, decoded->annotation_style)) {
+      set_error(error, error_capacity, "Cannot retain the active annotation style");
+      return 0;
+    }
     const auto& tolerances = source.m_settings.m_ModelUnitsAndTolerances;
     decoded->absolute_tolerance = tolerances.m_absolute_tolerance;
     decoded->relative_tolerance = tolerances.m_relative_tolerance;
@@ -2260,9 +2331,16 @@ extern "C" int32_t vibo_3dm_read(const char* path,ViboThreeDmModel** output,char
 extern "C" uint8_t vibo_3dm_is_structural(const ViboThreeDmModel* model){return model!=nullptr&&model->structural;}
 extern "C" size_t vibo_3dm_definition_count(const ViboThreeDmModel* model){return model==nullptr?0:model->definitions.size();}
 extern "C" size_t vibo_3dm_top_level_start(const ViboThreeDmModel* model){return model==nullptr?0:model->top_level_start;}
-extern "C" int32_t vibo_3dm_definition(const ViboThreeDmModel* model,size_t index,const char** name,size_t* first,size_t* count){
-  if(model==nullptr||index>=model->definitions.size()||name==nullptr||first==nullptr||count==nullptr)return 0;
-  const auto& definition=model->definitions[index];*name=definition.name.c_str();*first=definition.first_object;*count=definition.object_count;return 1;
+extern "C" int32_t vibo_3dm_definition(const ViboThreeDmModel* model, size_t index,
+    const char** name, uint8_t* id, size_t* first, size_t* count) {
+  if (model == nullptr || index >= model->definitions.size() || name == nullptr ||
+      id == nullptr || first == nullptr || count == nullptr) return 0;
+  const auto& definition = model->definitions[index];
+  *name = definition.name.c_str();
+  uuid_to_bytes(definition.id, id);
+  *first = definition.first_object;
+  *count = definition.object_count;
+  return 1;
 }
 
 extern "C" void vibo_3dm_free(ViboThreeDmModel* model) { delete model; }
@@ -2510,11 +2588,80 @@ extern "C" int32_t vibo_3dm_analysis_parameters(const ViboThreeDmModel* model,
   return 1;
 }
 
+extern "C" const uint8_t* vibo_3dm_annotation_style(const ViboThreeDmModel* model, size_t* count) {
+  if (count == nullptr) return nullptr;
+  *count = model == nullptr ? 0 : model->annotation_style.size();
+  return *count == 0 ? nullptr : model->annotation_style.data();
+}
+
+extern "C" int32_t vibo_annotation_length_format(const uint8_t* data, size_t count,
+    ViboAnnotationLengthFormat* format) {
+  if (format == nullptr) return 0;
+  try {
+    begin_open_nurbs();
+    const std::lock_guard lock(annotation_archive_mutex);
+    if (count == 0) {
+      *format = vibo_annotation::length_format(ON_DimStyle::Default);
+      return 1;
+    }
+    ON_DimStyle style;
+    if (!vibo_annotation::read(data, count, style)) return 0;
+    *format = vibo_annotation::length_format(style);
+    return 1;
+  } catch (...) {
+    return 0;
+  }
+}
+
+extern "C" int32_t vibo_annotation_format_coordinates(const ViboAnnotationLengthFormat* format,
+    double model_meters_per_unit, const double coordinates[3], char* text, size_t capacity) {
+  if (format == nullptr || coordinates == nullptr || text == nullptr || capacity == 0) return 0;
+  try {
+    ON_wString result;
+    if (!vibo_annotation::format_coordinates(*format, model_meters_per_unit, coordinates, result))
+      return 0;
+    const auto output = utf8(result);
+    if (output.size() >= capacity) return 0;
+    std::memcpy(text, output.c_str(), output.size() + 1);
+    return 1;
+  } catch (...) {
+    return 0;
+  }
+}
+
+extern "C" uint32_t vibo_annotation_arrowhead(uint32_t type, const double** points) {
+  if (points == nullptr) return 0;
+  *points = nullptr;
+  return ON_Arrowhead::GetPoints(static_cast<ON_Arrowhead::arrow_type>(type), *points);
+}
+
+extern "C" size_t vibo_annotation_set_arrow_block(const uint8_t* data, size_t count,
+    const uint8_t* id, uint8_t* output, size_t capacity) {
+  if (id == nullptr) return 0;
+  try {
+    begin_open_nurbs();
+    const std::lock_guard lock(annotation_archive_mutex);
+    ON_DimStyle style;
+    if (!vibo_annotation::read(data, count, style) ||
+        style.LeaderArrowType() != ON_Arrowhead::arrow_type::UserBlock) return 0;
+    style.SetLeaderArrowBlockId(uuid_from_bytes(id));
+    std::vector<uint8_t> archive;
+    if (!vibo_annotation::archive_style(style, archive)) return 0;
+    if (output != nullptr && capacity >= archive.size()) {
+      std::copy(archive.begin(), archive.end(), output);
+    }
+    return archive.size();
+  } catch (...) {
+    return 0;
+  }
+}
+
 extern "C" int32_t vibo_3dm_write(
     const char* path, uint32_t unit_system, double meters_per_unit,
     const char* unit_name, double absolute_tolerance, double relative_tolerance,
     double angle_tolerance, double analysis_nurbs_density, uint32_t analysis_subd_level, uint32_t analysis_subd_adaptive,
     uint8_t analysis_simple_planes, const uint8_t* analysis_parameters, size_t analysis_parameter_count,
+    const uint8_t* annotation_style, size_t annotation_style_count,
     const ViboWriteLayer* layers, size_t layer_count,
     int32_t current_layer_index,
     const ViboWriteGroup* groups, size_t group_count,
@@ -2540,7 +2687,13 @@ extern "C" int32_t vibo_3dm_write(
 
   try {
     begin_open_nurbs();
+    const std::lock_guard lock(annotation_archive_mutex);
     ONX_Model model;
+    if (annotation_style_count != 0 &&
+        !vibo_annotation::install(model, annotation_style, annotation_style_count)) {
+      set_error(error, error_capacity, "Invalid retained annotation style");
+      return 0;
+    }
     if(!std::isfinite(analysis_nurbs_density) || analysis_nurbs_density<0.0 || analysis_nurbs_density>1.0) {
       set_error(error,error_capacity,"Invalid analysis NURBS density");
       return 0;
@@ -2742,7 +2895,9 @@ extern "C" int32_t vibo_3dm_write(
     }
 
     std::vector<ON_UUID> definition_ids(definition_count);
-    for(auto& id:definition_ids) ON_CreateUuid(id);
+    for (size_t index = 0; index < definition_count; ++index) {
+      definition_ids[index] = uuid_from_bytes(definitions[index].id);
+    }
     std::vector<ON_UUID> geometry_ids;
     geometry_ids.reserve(object_count);
     for (size_t index = 0; index < object_count; ++index) {
@@ -2789,7 +2944,7 @@ extern "C" int32_t vibo_3dm_write(
       std::string geometry_error;
       ON_Object* geometry = source.object_type==VIBO_OBJECT_INSTANCE
           ? structural_instance_for(source, definition_ids, definitions, geometry_error)
-          : geometry_for(source, geometry_error);
+          : geometry_for(source, geometry_error, true, &model);
       if (geometry == nullptr) {
         set_error(error, error_capacity,
                   "object " + std::to_string(index) + ": " + geometry_error);

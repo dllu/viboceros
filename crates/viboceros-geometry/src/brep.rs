@@ -61,12 +61,12 @@ pub use inset::{
 };
 mod isocurves;
 mod join_edges;
-pub(crate) use join_edges::join_breps_with_curve_witnesses;
 pub use join_edges::{
     BrepEdgeMergeScope, BrepJoinComponent, BrepJoinReport, join_breps, join_breps_with_report,
 };
+pub(crate) use join_edges::{join_breps_with_curve_witnesses, join_breps_with_preferred_trims};
 mod loft;
-pub use loft::LoftOptions;
+pub use loft::{LoftOptions, LoftProfiles};
 mod mass_properties;
 mod mesh_conversion;
 mod morph;
@@ -191,6 +191,12 @@ impl BrepEdge {
     #[inline]
     pub const fn vertices(&self) -> [usize; 2] {
         self.vertices
+    }
+
+    /// Remaps this edge into another B-rep's vertex index space.
+    pub fn with_vertices(mut self, vertices: [usize; 2]) -> Self {
+        self.vertices = vertices;
+        self
     }
 
     #[inline]

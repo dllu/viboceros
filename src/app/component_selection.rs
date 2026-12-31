@@ -43,6 +43,9 @@ impl ComponentSelection {
     pub(super) fn has_choices(&self) -> bool {
         !self.candidates.is_empty()
     }
+    pub(super) fn contains(&self, pick: ComponentPick) -> bool {
+        self.shared.contains(&pick)
+    }
     pub(super) fn valid_picks(&mut self, doc: &Document) -> Vec<ComponentPick> {
         let picks = self.shared.valid_picks(doc);
         if !self.raw_mesh_faces.is_empty() {
@@ -199,8 +202,14 @@ impl ComponentSelection {
 
 impl VibocerosApp {
     pub(super) fn component_preselection_available(&self) -> bool {
-        self.direction_session.is_none()
+        self.loft_prompt.is_none()
+            && self.direction_session.is_none()
             && self.active_command.is_none()
+            && self.curve_connect_session.is_none()
+            && self.curve_extend_session.is_none()
+            && self.curve_match_session.is_none()
+            && self.curve_seam_session.is_none()
+            && self.surface_seam_session.is_none()
             && self.nested_measurement.is_none()
             && self.edge_pattern_prompt.is_none()
             && self.chain_prompt.is_none()
@@ -245,6 +254,16 @@ impl VibocerosApp {
             && self.lasso_selection.is_none()
     }
     pub(super) fn accept_component_click(&mut self, click: ComponentClick) {
+        if self.adjusting_edge_blend()
+            || self.edge_blend_waiting_for_next_size()
+            || self.picking_edge_blend_edit()
+        {
+            return;
+        }
+        if self.picking_edge_blend_chain() {
+            self.pick_edge_blend_chain(click.picks);
+            return;
+        }
         if self
             .blend_curve_session
             .as_ref()
@@ -390,7 +409,9 @@ impl VibocerosApp {
                 .into_iter()
                 .filter(|p| super::extract_surface::eligible(p.kind))
                 .collect()
-        } else if self.unjoin_prompt.is_some() || self.edge_fillet_prompt.is_some() {
+        } else if (self.unjoin_prompt.is_some() || self.edge_fillet_prompt.is_some())
+            && !self.picking_edge_blend_faces()
+        {
             self.unjoinable_picks(click.picks)
         } else {
             click.picks
@@ -431,6 +452,14 @@ impl VibocerosApp {
         } else {
             picks
         };
+        let picks = if let Some(target) = self.edge_blend_edit_target() {
+            picks
+                .into_iter()
+                .filter(|pick| pick.object == target)
+                .collect()
+        } else {
+            picks
+        };
         let action = if click.preselection {
             ComponentAction::Toggle
         } else if click.modifiers.ctrl || click.modifiers.command {
@@ -445,7 +474,7 @@ impl VibocerosApp {
         match picks.as_slice() {
             [] => self.component_selection.clear_choices(),
             [_] => self.select_components(picks, action),
-            _ => match stage_sources(&self.document, picks) {
+            _ => match stage_sources(self.edge_blend_source_document(), picks) {
                 Ok(candidates) => {
                     for (index, (pick, _)) in candidates.iter().enumerate() {
                         let kind = match pick.kind {
@@ -475,6 +504,22 @@ impl VibocerosApp {
     }
 
     fn select_components(&mut self, picks: Vec<ComponentPick>, action: ComponentAction) {
+        let picks = if self.picking_edge_blend_faces() {
+            match self.edge_blend_face_picks(picks) {
+                Ok(edges) if !edges.is_empty() => edges,
+                Ok(_) => {
+                    self.push_log("No sharp boundary edges on the picked face".into());
+                    self.component_selection.clear_choices();
+                    return;
+                }
+                Err(error) => {
+                    self.push_log(format!("Error: {error}"));
+                    return;
+                }
+            }
+        } else {
+            picks
+        };
         if self.picking_blend_curve() {
             if let [pick] = picks.as_slice() {
                 self.pick_blend_curve(Some(pick.object), Some(pick.index));
@@ -648,11 +693,14 @@ impl VibocerosApp {
             })
             .map(|pick| pick.object)
             .collect::<Vec<_>>();
-        match self
-            .component_selection
-            .apply(&self.document, picks, action)
-        {
+        let edge_blend_picks = self.edge_fillet_prompt.is_some().then(|| picks.clone());
+        let document =
+            super::edge_fillet::edit::source_document(&self.edge_blend_edit, &self.document);
+        match self.component_selection.apply(document, picks, action) {
             Ok(()) => {
+                if let Some(picks) = edge_blend_picks {
+                    self.track_edge_blend_picks(picks, action);
+                }
                 for mode in [SelectionMode::Add, SelectionMode::Remove] {
                     let selected = mode == SelectionMode::Add;
                     let ids = grips
@@ -680,6 +728,13 @@ impl VibocerosApp {
     }
 
     pub(super) fn accept_component_window(&mut self, mut window: ComponentWindow) {
+        if self.picking_edge_blend_chain()
+            || self.adjusting_edge_blend()
+            || self.edge_blend_waiting_for_next_size()
+            || self.picking_edge_blend_edit()
+        {
+            return;
+        }
         if (self.arc_blend_session.is_some() || self.blend_curve_session.is_some())
             && self.plane_prompt.is_none()
         {
@@ -761,6 +816,8 @@ impl VibocerosApp {
         {
             let picks = if self.shell_prompt.is_some() {
                 self.shellable_picks(window.picks)
+            } else if self.picking_edge_blend_faces() {
+                window.picks
             } else if self.picking_extract_faces() {
                 window
                     .picks
@@ -807,7 +864,9 @@ impl VibocerosApp {
             .and_then(|n| self.component_selection.candidates.get(n))
             .cloned();
         match candidate {
-            Some((pick, snapshot)) if current(&self.document, pick, &snapshot) => {
+            Some((pick, snapshot))
+                if current(self.edge_blend_source_document(), pick, &snapshot) =>
+            {
                 if let Some(mut click) = self.component_selection.loop_choice.take() {
                     click.picks = vec![pick];
                     self.accept_component_loop_click(click);

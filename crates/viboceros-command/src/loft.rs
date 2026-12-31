@@ -1,10 +1,13 @@
 use super::*;
-use viboceros_geometry::{LoftEndPoints, LoftOptions, LoftStyle};
+use std::borrow::Cow;
+use viboceros_geometry::{LoftEndPoints, LoftOptions, LoftProfiles, LoftStyle};
 
-pub const USAGE: &str = "Loft [Type=Normal|Loose|Tight|Straight|Uniform] [Closed=Yes|No] [SplitAtTangents=Yes|No] [Natural] [StartPoint=x,y,z] [EndPoint=x,y,z] [Rebuild=0..512|Refit=tolerance]";
+pub const USAGE: &str = "Loft [Type=Normal|Loose|Tight|Straight|Uniform] [Closed=Yes|No] [SplitAtTangents=Yes|No] [MatchStartTangent=Yes|No] [MatchEndTangent=Yes|No] [Natural] [StartPoint=x,y,z] [EndPoint=x,y,z] [Rebuild=0..512|Refit=tolerance]";
 
 mod options;
 pub use options::Options;
+mod tangency;
+pub use crate::surface_edge_reference::Edge as TangentSupport;
 
 pub(super) struct LoftCommand(pub crease_splitting::Preference);
 
@@ -15,7 +18,6 @@ impl Command for LoftCommand {
 
     fn run(&self, document: &mut Document, arguments: &[&str]) -> Result<String, CommandError> {
         let input = Options::parse(arguments)?;
-        let ends = input.ends;
         let selected = selected_ids(document)?;
         let profiles = selected
             .iter()
@@ -28,34 +30,12 @@ impl Command for LoftCommand {
                     .ok_or(CommandError::LoftRequiresCurves)
             })
             .collect::<Result<Vec<_>, CommandError>>()?;
-        let options = LoftOptions {
-            crease_splitting: self.0.get().0,
-            split_at_tangents: input.split_at_tangents,
-            natural_seams: input.natural_seams,
-        };
-        let brep = if ends.is_empty() {
-            Brep::try_loft_with_surface_options(
-                &profiles,
-                input.style,
-                input.closed,
-                options,
-                document.tolerance(),
-                &mut |c, s, closed| {
-                    simplified_surface(c, s, closed, ends, input, document.tolerance())
-                },
-            )?
-        } else {
-            Brep::try_loft_with_surface_end_points(
-                &profiles,
-                input.style,
-                ends,
-                options,
-                document.tolerance(),
-                &mut |c, s, ends| {
-                    simplified_surface(c, s, false, ends, input, document.tolerance())
-                },
-            )?
-        };
+        let brep = prepare(
+            LoftProfiles::Automatic(&profiles),
+            input,
+            self.0.get().0,
+            document.tolerance(),
+        )?;
         let faces = brep.faces().len();
         document.add_geometry(Geometry::Brep(brep))?;
         Ok(format!(
@@ -65,49 +45,93 @@ impl Command for LoftCommand {
     }
 }
 
-fn simplified_surface(
+/// Build the exact draft B-rep through the same solver as the registered command.
+pub fn prepare(
+    profiles: LoftProfiles<'_>,
+    input: Options,
+    crease_splitting: bool,
+    tolerance: Tolerance,
+) -> Result<Brep, CommandError> {
+    prepare_with_tangent_supports(profiles, input, crease_splitting, tolerance, [None; 2])
+}
+
+/// Build the displayed draft with the supporting faces of the aligned end edges.
+pub fn prepare_with_tangent_supports(
+    profiles: LoftProfiles<'_>,
+    input: Options,
+    crease_splitting: bool,
+    tolerance: Tolerance,
+    supports: [Option<&TangentSupport>; 2],
+) -> Result<Brep, CommandError> {
+    let supports = tangency::requested_supports(input.active_tangent_matches(), supports)?;
+    let ends = input.ends;
+    let options = LoftOptions {
+        crease_splitting,
+        split_at_tangents: input.split_at_tangents,
+        natural_seams: input.natural_seams,
+    };
+    let build = |curves: &[NurbsCurve], style, closed, ends| {
+        let sections = simplified_sections(curves, style, closed, ends, input, tolerance)?;
+        if supports.iter().any(Option::is_some) {
+            let simplified = [
+                curves.first() != sections.first(),
+                curves.last() != sections.last(),
+            ];
+            tangency::surface(&sections, style, ends, supports, simplified, tolerance)
+        } else if ends.is_empty() {
+            surface(&sections, style, closed)
+        } else {
+            surface_with_end_points(&sections, style, ends)
+        }
+    };
+    Ok(if ends.is_empty() {
+        Brep::try_loft_from_profiles(
+            profiles,
+            input.style,
+            input.closed,
+            options,
+            tolerance,
+            &mut |c, s, closed| build(c, s, closed, ends),
+        )?
+    } else {
+        Brep::try_loft_from_profiles_and_points(
+            profiles,
+            input.style,
+            ends,
+            options,
+            tolerance,
+            &mut |c, s, ends| build(c, s, false, ends),
+        )?
+    })
+}
+
+fn simplified_sections(
     curves: &[NurbsCurve],
     style: LoftStyle,
     closed: bool,
     ends: LoftEndPoints,
     options: Options,
     tolerance: Tolerance,
-) -> Result<NurbsSurface, CommandError> {
+) -> Result<Cow<'_, [NurbsCurve]>, CommandError> {
     if let Some(fit_tolerance) = options.refit_tolerance.filter(|t| *t > 0.) {
-        let sections =
-            viboceros_geometry::try_prepare_refitted_loft_sections(curves, fit_tolerance)?;
-        return if ends.is_empty() {
-            surface(&sections, style, closed)
-        } else {
-            surface_with_end_points(&sections, style, ends)
-        };
+        return Ok(Cow::Owned(
+            viboceros_geometry::try_prepare_refitted_loft_sections(curves, fit_tolerance)?,
+        ));
     }
     if options.rebuild_point_count != 0 {
-        rebuilt_surface(
-            curves,
-            style,
-            closed,
-            ends,
-            options.rebuild_point_count,
-            tolerance,
-        )
-    } else if ends.is_empty() {
-        surface(curves, style, closed)
-    } else {
-        surface_with_end_points(curves, style, ends)
+        return Ok(Cow::Owned(
+            viboceros_smlib::rebuild_loft_profiles(
+                curves,
+                style,
+                closed,
+                ends,
+                options.rebuild_point_count,
+                tolerance,
+            )
+            .map_err(knot_refinement::native_geometry_error)?,
+        ));
     }
-}
-
-pub(super) fn rebuilt_surface(
-    curves: &[NurbsCurve],
-    style: LoftStyle,
-    closed: bool,
-    ends: LoftEndPoints,
-    count: usize,
-    tolerance: Tolerance,
-) -> Result<NurbsSurface, CommandError> {
-    viboceros_smlib::loft_surface_rebuilt(curves, style, closed, ends, count, tolerance)
-        .map_err(knot_refinement::native_geometry_error)
+    Ok(Cow::Borrowed(curves))
 }
 
 fn surface_with_end_points(

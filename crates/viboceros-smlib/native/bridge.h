@@ -59,10 +59,10 @@ int vb_shape_extrude_faces_along_curve(const VbSolid *shape, const VbCurve *path
 int vb_shape_single_face_plane_normal(const VbSolid *shape, double tolerance, int *has_plane,
     double normal[3], char *error, size_t capacity);
 int vb_shape_tapered_face(const VbSolid *shape,const double direction[3],double height,
-    double angle_degrees,int round_corners,int cap_ends,double tolerance,VbSolid **out,char *error,size_t capacity);
+    double angle_degrees,int corners,int cap_ends,int oblique,double tolerance,VbSolid **out,char *error,size_t capacity);
 int vb_shape_tapered_extrusion(const VbCurve *curve, const double direction[3], double height,
-    double angle_degrees, int round_corners, int cap_ends, double tolerance,
-    VbSolid **out, char *error, size_t capacity);
+    double angle_degrees, int corners, int cap_ends, int mode, double tolerance,
+    const double *cuts, size_t cut_count, VbSolid **out, char *error, size_t capacity);
 int vb_shape_silhouettes(const VbSolid *shape, const double toward_eye[3], double approximation,
                          double angle, int internal_edges, VbCurveList **out, char *error, size_t capacity);
 size_t vb_curve_list_count(const VbCurveList *curves);
@@ -138,9 +138,14 @@ int vb_imported_solid_chamfer_edges(VbSolid *solid, const size_t *indices, size_
     double distance, double accuracy, int rail_type, char *error, size_t capacity);
 int vb_imported_solid_blend_edges(VbSolid *solid, const size_t *indices, size_t count,
     double distance, double accuracy, int rail_type, char *error, size_t capacity);
+int vb_imported_solid_blend_edge_sizes(VbSolid *solid, const size_t *indices, const double *sizes,
+    const double *parameters, const size_t *offsets, size_t count, double minimum, double accuracy,
+    int profile, int rail_type, int local_merge, int patches_only, char *error, size_t capacity);
 int vb_imported_solid_fillet_edges(VbSolid *solid, const size_t *indices, size_t count,
                                    double radius, double accuracy, int require_ball, int local_merge,
                                    char *error, size_t capacity);
+int vb_imported_solid_tangent_edges(const VbSolid *solid, const size_t *indices, size_t count,
+                                    double angle_degrees, uint8_t *tangent, char *error, size_t capacity);
 int vb_solid_validate_boundary(const VbSolid *solid, double tolerance, double *bounds_out, char *error, size_t capacity);
 int vb_solid_validate_endpoints(const VbSolid *solid, double tolerance, char *error, size_t capacity);
 int vb_mesh_sizes(const VbMesh *mesh, size_t *vertices, size_t *triangles);

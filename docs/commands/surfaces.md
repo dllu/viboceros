@@ -95,21 +95,76 @@ global `CreaseSplitting` preference; `Natural` retains supplied profile seams.
 `StartPoint=x,y,z` and `EndPoint=x,y,z` add [point poles](../loft-points.md),
 including a single closed profile with two poles.
 `Rebuild=6` adds [section rebuilding](../loft-rebuild.md).
-Bare `Loft` opens ordered curve selection; its `Point` option picks either pole
-with snapping. Enter accepts, `Undo` revises input, and Escape cancels.
+Run `Loft` with preselected profiles or pick curves and surface edges at the
+prompt. `Edge=object,index` selects a specific surface edge during the command.
+Pick open profiles near corresponding ends or use `Point` to pick a pole with
+snapping. Once a profile is selected, the viewport previews the taper as you
+move the pole.
+For closed profiles, drag the seam markers or use `Flip`, `Automatic`,
+`Natural`, and `SnapToKnots`. The wire preview follows seam edits. Enter opens
+the options preview, where you can change the style, simplification, closure,
+or tangent splitting.
+When a boundary edge is the first or last profile, use
+`MatchStartTangent=Yes` or `MatchEndTangent=Yes` to follow its supporting face.
+Pick the profiles in traversal order when including surface edges.
+Tangent matching applies to open Normal, Tight, and Uniform lofts.
+`RebuildCount` and `RefitTolerance` retain their values when their simplification
+modes are inactive. `AlignCurves` lets you reverse open sections or revisit the closed seams.
+Enter accepts the preview, `Undo` revises the current input, and Escape cancels.
 See [Loft geometry, ordering, tests and limits](../loft.md), especially
 the endpoint-weight normalization policy for rational profiles.
 
 ## One-rail sweeps
 
-`Sweep1` places profiles automatically: select the rail first, then profiles in
-traversal order, or specify `RailName=name` or `RailId=id` and select only profiles.
-Starting the command before selection opens the curve picker. `Point` picks a
-[start or end pole](../sweep1/point-ends.md) with snapping. See
-[automatic placement](../sweep1-placement.md) for interval and direction choices.
+`Sweep1` accepts a curve, a surface edge, or connected curves and edges picked
+with `ChainEdges`. Pick the rail first and profiles in traversal order.
+`RailName=name`, `RailId=id`, and `RailEdge=id,index[,face]` also let you specify
+the rail and select only profiles. `Point` picks a
+[start or end pole](../sweep1/point-ends.md) with snapping. The viewport previews
+changes to profiles, options, and the pole under the cursor.
+See [automatic placement](../sweep1-placement.md) for interval and direction choices.
+
+Press Enter after selecting the profiles. For closed profiles, drag the seam
+markers or use `Flip`, `Automatic`, `Natural`, and `SnapToKnots`, then press
+Enter to review the draft. In review, adjust the frame, shape blending, rail
+refitting, or cross-section rebuilding. Press Enter to create the surface or
+use Undo to revise the current input.
+Use `AlignCrossSections` in review to reverse a profile by clicking an end or
+entering `SelID id`. The preview updates after each reversal. Enter or Escape
+returns to review with the current directions. Use Undo to reverse the last edit.
+On a closed rail with two or more profiles, `Closed=Yes` wraps the sweep from
+the last profile back to the first. The review preview reflects the change.
+Each sweep starts with `Closed=No`.
+
+With one cross section on a straight-segment rail, Sweep1 joins faces at the
+rail corners. Set `UntrimmedMiters=Yes` in review to build natural-domain
+faces, or `UntrimmedMiters=No` to cut the faces at the miter planes and split
+extensions at the rail stations. The wire preview shows those shared edges.
+Natural faces currently require
+a perpendicular profile and compatible frames across each corner.
+
+For an open Local sweep on straight rail segments, place a cross section at
+each rail corner. The preview shows the shared profile at each joint in both
+miter modes. You can add sections between corners or use a point end.
+Turn on `UntrimmedMiters` to infer missing corner sections with varying
+profiles. If two profiles bracket the corners on an open sweep, switching
+between Local and Global blending updates the inferred sections in the preview.
+Trimmed mode extends adjacent surfaces and joins them along a complete
+intersection. When a miter cannot be joined, the preview shows the extended
+pieces and Enter adds them together in one undo step.
+
+A Local sweep around a polygonal loop previews the final leg when `Closed`
+is enabled. When every corner has a profile, switching `UntrimmedMiters`
+shows or hides the two corner-seam extensions. This works with circular and
+elliptical profiles. Use untrimmed mode for a seam on a straight leg.
+
+Sweep1 remembers the frame style and axis, shape blending, rail refitting,
+and section rebuilding options for the application session. Cancel discards
+draft edits in normal review. A scripted `-Sweep1` retains accepted settings
+on cancellation. A saved surface frame falls back to Freeform on a loose rail.
 
 Explicit scripts such as `Sweep1 Parameters=0 RailName=Rail` retain their previous
-policy: without a named rail or ID, the last selected curve is the rail. Supply
+policy: without an explicit rail reference, the last selected curve is the rail. Supply
 one native rail parameter per profile. `RefitRail=No` (default) uses the shared
 rail-basis policy, including the implicit refits described above. `RefitRail=Yes`
 refits the rail to cubic arc-length form before interpolating transported profiles.
@@ -119,14 +174,18 @@ blends Euclidean control positions and raw relative weights, then normalizes
 placed profiles' end weights. Refitted construction instead uses homogeneous
 arc-length blending. The retained path shares Loft's common-knot policy, which
 can change later multi-span profiles when endpoint weight ratios differ.
-`FrameStyle=Freeform|Roadlike`, `Axis=x,y,z` (Roadlike only), and
-`GlobalShapeBlending=Yes|No` select the frame and blend model. Inputs and selection
+`Style=AlignWithSurface` follows the changing normals along an edge with a
+supporting face and uses the refitted rail basis. `FrameStyle=Freeform|Roadlike`,
+`Axis=x,y,z` (Roadlike only), and
+`ShapeBlending=Local|Global` select the frame and blend model. Inputs and selection
 are retained; one unselected B-rep is added on the current layer with atomic undo.
+Use `Style` then `Roadlike`, or `SetAxis`, to pick the axis with a live preview.
 See [sweep construction and compatibility gaps](../sweep1.md): smooth closed
 rails can close when their generated seam matches, including a full circular
-rail with one profile. General closed-rail holonomy correction, miters,
-general branch/seam choices, and complete Rhino multi-section blending remain
-unimplemented. Automatic placement follows the qualified interval and direction
+rail with one profile. General closed-rail holonomy correction, curved rail
+miters, Global blending on polygonal rails with three or more profiles or an
+authored corner, and general branch and seam choices remain unimplemented.
+Automatic placement follows the qualified interval and direction
 policy linked above.
 
 ## Face and isocurve extraction

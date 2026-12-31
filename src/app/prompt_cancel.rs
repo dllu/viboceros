@@ -9,7 +9,15 @@ impl VibocerosApp {
         if self.nested_measurement_captures_input() && self.cancel_nested_measurement() {
             return;
         }
-        if self.cancel_offset_surface_distance() || self.cancel_offset_mesh_flip() {
+        if self.finish_edge_blend_faces(false) {
+            return;
+        }
+        if self.dismiss_edge_handle_operation() || self.dismiss_edge_size_input() {
+            return;
+        }
+        if self.cancel_offset_surface_distance() || self.cancel_offset_mesh_flip()
+            || (self.plane_prompt.is_none() && self.finish_sweep_two_rail_slashes())
+        {
             return;
         }
         if self.layer_prompt.is_some() {
@@ -19,7 +27,11 @@ impl VibocerosApp {
         if self.discard_surface_interpolation_plane() {
             return;
         }
-        if self.discard_curve_boolean_subcurve() {
+        if self.discard_curve_boolean_subcurve()
+            || (self.selection_menu.is_none()
+                && self.plane_prompt.is_none()
+                && self.discard_divide_subcurve())
+        {
             return;
         }
         if self.cancel_blend_curve_adjustment() {
@@ -130,7 +142,14 @@ impl VibocerosApp {
             // A command-owned warning consumed this Escape key.
         } else if self.plane_prompt.is_some() {
             self.cancel_plane_prompt();
+        } else if self.cancel_sweep_axis() || self.finish_sweep_alignment() {
+            // Return to the sweep with the previously accepted options.
         } else if self.active_command.is_some()
+            || self.curve_connect_session.is_some()
+            || self.curve_extend_session.is_some()
+            || self.curve_match_session.is_some()
+            || self.curve_seam_session.is_some()
+            || self.surface_seam_session.is_some()
             || self.subcurve_prompt.is_some()
             || self.object_prompt.is_some()
             || self.group_prompt.is_some()

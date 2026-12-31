@@ -3,6 +3,7 @@ mod corner;
 pub(crate) use corner::smooth_corner;
 mod in_plane;
 mod polyline;
+mod side;
 mod smooth;
 use crate::{
     Brep, CurveContinuity, CurveEditPointSolver, GeometryError, NurbsCurve, NurbsSurface, Real,
@@ -14,7 +15,11 @@ pub use in_plane::{
     try_fixed_plane_ribbon_with_ruled, try_loose_ribbon_in_plane,
     try_loose_ribbon_in_plane_with_ruled,
 };
-pub use polyline::{try_polyline_ribbon, try_polyline_ribbon_with_ruled};
+pub use polyline::{
+    try_polyline_ribbon, try_polyline_ribbon_with_pick, try_polyline_ribbon_with_ruled,
+    try_polyline_ribbon_with_trim,
+};
+pub use side::{ribbon_side_distance, ribbon_through_distance};
 pub use smooth::{
     try_smooth_ribbon, try_smooth_ribbon_with_fit_tolerance, try_smooth_ribbon_with_ruled,
 };

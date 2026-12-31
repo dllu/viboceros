@@ -3,15 +3,34 @@
 [Curve commands](curves-index.md) · [Smooth geometry](../geometry/smooth-ribbons.md)
 
 Run `Ribbon` with one curve selected, or pick a curve after starting the command.
-The curve pick advances directly to the side prompt. Pick the desired side to
-create a ruled ribbon. `Distance` accepts a positive number, a length with units,
-or two picked points. Typed side points use the shared world/CPlane coordinates,
-snaps and drafting controls. Escape cancels the draft without a model edit.
+The curve pick advances directly to the side prompt. Move the cursor to either
+side to preview the ruled ribbon, then click or type a point to create it.
+Edit Ribbon options before selecting the curve or while picking the offset side.
+`Distance` accepts a positive number, a length with units, or two points.
+After the first distance point, enter a length to constrain the second pick.
+Choose `ThroughPoint` to vary the width with the cursor and pick or type the
+target location. Both modes use the shared coordinate and snapping controls.
+Escape cancels the draft without a model edit.
+
+At a corner, the larger perpendicular distance to either adjacent segment
+determines the side and the ThroughPoint width. The two segments at a closed
+curve's seam participate in the same rule. At zero perpendicular distance,
+a fixed-distance pick uses the curve's positive offset side. ThroughPoint
+requires a nonzero width. [Rhino 8 side picks](../ribbon-side-reference.json)
+
+Before selecting the source, enter `SubCrv` to use a temporary portion.
+Select the curve and pick or type its start and end. You can also enter a
+length and confirm its direction. The Ribbon side prompt then previews the
+portion. A temporary source uses the current layer even with
+`OutputLayer=Input`. [SubCrv controls](subcurve.md)
+[Rhino 8 temporary-source capture](../ribbon-subcurve-reference.json)
 
 ```text
 Ribbon .5 0,5,0
 Ribbon Distance=2cm 0,5,0 BothSides=Yes Corner=Round
 Ribbon .5 0,5,0 Loose=Yes InCPlane=Yes OutputLayer=Input
+Ribbon ThroughPoint=w2,3,0
+Ribbon 1 3,2,0 Trim=No
 ```
 
 Ordinary ribbons support lines, planar smooth NURBS and planar polylines, including
@@ -33,14 +52,42 @@ rational and multispan coarse fits remain unsupported.
 attributes, including its name and color overrides, onto its original layer.
 Outputs do not inherit source groups. Preselected inputs remain selected;
 command-first inputs and all results are unselected after completion and replay.
-Creation is one Undo step. Accepted distance, corner, Loose, InCPlane, layer and
-tolerance settings belong to the registry; Undo does not reset them. BothSides
-applies to the current invocation. Drafts invalidate when source state changes.
+Creation is one Undo step. Distance, Corner, Loose, Trim, InCPlane, OutputLayer
+and Tolerance edits carry over after Escape and Undo. BothSides and ThroughPoint
+apply to the current invocation. A successful ThroughPoint pick remembers the
+inferred width. The [Rhino capture](../ribbon-through-point-reference.json)
+includes line extensions, off-plane picks, and rounded polyline corners.
+Drafts invalidate when source state changes.
+
+`Trim=Yes` clips adjacent inside corners of ordinary polyline ribbons.
+For a simple closed planar polyline, it keeps the surviving Sharp inward offset
+loops when a narrow passage or lobe collapses. Multiple loops have separate source intervals.
+If a single loop survives, singular ruled faces fill the omitted intervals.
+On an open three-segment planar polyline, crossed inside clips can keep several
+pieces of the middle rail. With Sharp corners and coincident outer rails, the
+one-sided pick chooses the loop at the bend or the ribbon toward the open ends.
+BothSides sews the open-end walk across the coincident offsets and the source.
+An outside pick also keeps that walk. At a strict crossing, an outside pick
+with Round, Smooth, or Chamfer joins the first inside section to the outside
+strips and corner fans. The fan V range starts at the source corner parameter
+and spans the length of the offset control polygon.
+At a two-segment Sharp corner, a short leg can limit the other rail when the
+miter falls beyond its end. With BothSides, the original curve edges are sewn
+first where the corner ruling overlaps them. An outside pick keeps the long
+inside rail beyond that limit.
+`Trim=No` preserves the full ruled strips where they overlap. The live preview
+follows the setting. [Rhino 8 corner captures](../ribbon-trim-reference.json),
+[closed inward captures](../ribbon-global-trim-reference.json),
+[open crossing captures](../ribbon-open-trim-reference.json),
+[two-sided open captures](../ribbon-open-both-reference.json)
 
 `Tolerance=0` or `Default` uses the document tolerance. A custom value controls
 curve fitting; sewing still uses model tolerance. Loose ignores this fit
-tolerance and Corner. ThroughPoint, Trim/self-intersection policies, source subcurves, history-based
-regeneration and cursor previews remain unfinished. Both-sided Loose polycurves
+tolerance, Corner, and Trim. Global trimming remains incomplete for longer
+open chains, self-crossing and smooth sources, and other closed corner styles.
+BothSides remains incomplete at other open crossings, near-perpendicular short
+corners, and inside picks toward coincident bends. History-based regeneration
+also remains incomplete. Both-sided Loose polycurves
 are rejected because their native face incidence is not yet matched. Constant
 offset distance between fitting stations, winding and performance parity remain
 unqualified. These limits do not imply full Rhino command parity.

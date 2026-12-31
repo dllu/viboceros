@@ -25,16 +25,19 @@ The viewport picker accepts these coordinate options and interactive point picks
 
 Start `Sweep1`, select the rail, and enter `Point` before selecting profiles to
 pick a start pole. After selecting profiles, `Point` picks the end pole. Explicit
-`StartPoint` and `EndPoint` choose either end directly. Enter creates the surface;
-Escape cancels. Append `Point` to the initial command to open the getter with
+`StartPoint` and `EndPoint` choose either end directly. Accept the profiles and
+point ends to review the draft, then press Enter to create the surface. Escape
+cancels. Append `Point` to the initial command to open the getter with
 preselected curves. A named rail also permits a start pole before profile picks.
 
 Point getters use ordinary snaps, coordinate filters, units, relative coordinates,
-and transparent CPlane changes. Local `Undo` revises a pick, point end, or option
-without consuming model undo/redo. Options such as `RefitRail` and `Parameters`
-accept either a following value or `name=value`. Invalid options and failed
-construction keep the picker editable. Changed or unavailable sources cancel
-before construction. Temporary curve picks preserve `SelPrev` and ignore groups.
+and transparent CPlane changes. With a rail and profile selected, the wire
+preview shows the provisional point end at the resolved cursor. Local `Undo`
+revises a pick, point end, or option without consuming model undo/redo. Options
+such as `RefitRail` and `Parameters` accept a following value or `name=value`.
+Invalid options and failed construction keep the picker editable. Changed or
+unavailable sources cancel the command. Temporary picks preserve `SelPrev` and
+ignore groups.
 
 [Interactive validation](picking-validation.json) records the picker, history, and
 portable/native regression checks.

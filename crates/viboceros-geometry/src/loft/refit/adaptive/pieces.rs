@@ -1,6 +1,8 @@
 //! Adaptive endpoint-frame proposals; complete image certificates admit them.
 use super::*;
 
+const LENGTH_INTERVALS: usize = 8;
+
 #[derive(Clone, Copy)]
 struct Interval {
     start: Real,
@@ -58,6 +60,9 @@ impl Interval {
 pub(super) enum SplitClock {
     IntervalLength,
     SourceLookup,
+    // Sweep1's measured lookup qualifies splits whose midpoints are sampled.
+    SourceLookupWithSampledMidpoints,
+    ClosedSourceLookup { max_depth: usize },
 }
 
 // Raw pieces are provisional. Only the caller can certify their complete
@@ -97,16 +102,21 @@ pub(super) fn construct(
     angle: Real,
     clock: SplitClock,
 ) -> Result<Option<Candidate>, GeometryError> {
-    if source.is_closed()? || super::super::super::parameterize::has_tangent_breaks(source, angle)?
+    if (source.is_closed()? && !matches!(clock, SplitClock::ClosedSourceLookup { .. }))
+        || super::super::super::parameterize::has_tangent_breaks(source, angle)?
     {
         return Ok(None);
     }
     let lookup = match clock {
         SplitClock::IntervalLength => None,
-        SplitClock::SourceLookup => {
+        SplitClock::SourceLookup
+        | SplitClock::SourceLookupWithSampledMidpoints
+        | SplitClock::ClosedSourceLookup { .. } => {
             let sampler =
                 ArcLengthSampler::try_new(CurveRef::NurbsCurve(source), Tolerance::DEFAULT)?;
-            let fractions = std::array::from_fn::<_, 9, _>(|i| i as Real / 8.);
+            let fractions = std::array::from_fn::<_, { LENGTH_INTERVALS + 1 }, _>(|i| {
+                i as Real / LENGTH_INTERVALS as Real
+            });
             Some(sampler.parameters_at_incremental_normalized_lengths(&fractions, 1e-4)?)
         }
     };
@@ -141,6 +151,18 @@ pub(super) fn construct(
             to,
             ..
         } = interval;
+        match clock {
+            SplitClock::SourceLookupWithSampledMidpoints
+                if (from.midpoint(to) * LENGTH_INTERVALS as Real).fract() != 0. =>
+            {
+                return Ok(None);
+            }
+            // Closed Sweep1 profiles use the lookup beyond the sampled stations.
+            SplitClock::ClosedSourceLookup { max_depth } if interval.depth > max_depth => {
+                return Ok(None);
+            }
+            _ => {}
+        }
         let trimmed = source.try_trimmed(start..=end)?;
         let fractions = std::array::from_fn::<_, 9, _>(|i| i as Real / 8.);
         let parameters = if let Some(lookup) = &lookup {
@@ -157,10 +179,11 @@ pub(super) fn construct(
         };
         let first = source.evaluate(start)?;
         let last = source.evaluate(end)?;
-        // An open source can contain a complete loop. A zero chord cannot
-        // construct its endpoint-frame cubic or justify dropping the interval.
-        // Subdivide under the same budgets and certify its children normally.
-        if first == last {
+        // A zero chord cannot construct an endpoint-frame cubic. Closed
+        // profiles may return to the seam with a roundoff-sized gap.
+        if first == last
+            || (interval.depth == 0 && matches!(clock, SplitClock::ClosedSourceLookup { .. }))
+        {
             let Some(children) = interval.subdivide(parameters[4], source.knots()) else {
                 return Ok(None);
             };
@@ -256,9 +279,23 @@ fn sampled_fit(
     parameters: &[Real],
     limit: Real,
 ) -> Result<bool, GeometryError> {
-    let search = piece.prepare_closest_parameter_search()?;
+    let mut search = None;
+    let start = parameters[0];
+    let end = parameters[parameters.len() - 1];
     for &parameter in &parameters[1..parameters.len() - 1] {
         let point = source.evaluate(parameter)?;
+        // A point already within the station budget makes closest-point
+        // refinement unnecessary. The continuous certificate is independent.
+        if start < parameter && parameter < end {
+            let fraction = crate::nurbs::interval_fraction(parameter, start, end)?;
+            if point.distance_to(piece.evaluate(fraction)?)? <= limit {
+                continue;
+            }
+        }
+        if search.is_none() {
+            search = Some(piece.prepare_closest_parameter_search()?);
+        }
+        let search = search.as_ref().unwrap();
         let t = search.closest_parameter(point, Tolerance::DEFAULT)?;
         if point.distance_to(piece.evaluate(t)?)? > limit {
             return Ok(false);
@@ -268,8 +305,8 @@ fn sampled_fit(
 }
 
 fn lookup_parameter(lookup: &[Real], fraction: Real) -> Real {
-    let station = fraction * 8.;
-    let index = (station.floor() as usize).min(7);
+    let station = fraction * LENGTH_INTERVALS as Real;
+    let index = (station.floor() as usize).min(LENGTH_INTERVALS - 1);
     let blend = station - index as Real;
     lookup[index].mul_add(1. - blend, lookup[index + 1] * blend)
 }

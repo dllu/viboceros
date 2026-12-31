@@ -31,7 +31,8 @@ impl InteractiveCommand {
             Self::DraftPullCurve => {
                 "Draft pull direction: select a curve or surface edge (Esc cancels)"
             }
-            Self::SweepPoint => "Sweep1: pick the point end (Esc cancels)",
+            Self::SweepPoint => "Pick the Sweep1 drafting point",
+            Self::SweepTwoRailPoint => "Sweep2: pick the point end (Esc cancels)",
             Self::LoftPoint => "Loft: pick the point end (Esc cancels)",
             Self::RemapCPlane => {
                 "RemapCPlane: click a target viewport, or choose CPlane or View (Esc cancels)"
@@ -143,9 +144,14 @@ impl InteractiveCommand {
                 "ArcBlend: pick two curve ends, adjust Ratio/AlternateSolution/Trim/Join, then Enter (Esc cancels)"
             }
             Self::Point => "Point: pick a location in the viewport (Esc to cancel)",
-            Self::EvaluatePoint => {
-                "EvaluatePt: pick a location to report world/CPlane coordinates (Esc cancels)"
-            }
+            Self::EvaluatePoint { options, pending } => match pending {
+                Some(super::super::evaluate_point::OptionName::CoordinateSystem) => {
+                    "Coordinate system (World / CPlane)"
+                }
+                Some(super::super::evaluate_point::OptionName::Style) => "Label style (Dot / Leader)",
+                None if options.label => "Point to evaluate (Label / Style / CoordinateSystem)",
+                None => "Point to evaluate (Label=Off)",
+            },
             Self::EvaluateUv { .. } => {
                 "EvaluateUVPt: pick surface locations (Normalized=Yes|No; CreatePoint=Yes|No; Enter or Esc finishes)"
             }
@@ -605,12 +611,6 @@ impl InteractiveCommand {
             Self::ExtractIsocurve { .. } => {
                 "ExtractIsocurve: pick a location on the selected surface or B-rep face (Esc to cancel)"
             }
-            Self::CrvSeam => {
-                "CrvSeam: pick a new seam location on the selected closed curve (Esc to cancel)"
-            }
-            Self::SrfSeam { .. } => {
-                "SrfSeam: pick a new seam location on the selected closed surface (Esc to cancel)"
-            }
             Self::Extend { .. } => {
                 "Extend: pick the source curve near the end to extend to the other selected curve, surface, or B-rep boundaries (Esc to cancel)"
             }
@@ -773,7 +773,7 @@ impl InteractiveCommand {
                 ..
             } => match (center, initial, target) {
                 (None, _, _) => {
-                    "Maelstrom: pick the center; Vertical, 2Point, 3Point (Esc to cancel)"
+                    "Maelstrom: pick the center or choose Vertical, 2Point, 3Point, Tangent, AroundCurve, or FitPoints (Esc cancels)"
                 }
                 (Some(_), None, _) => {
                     "Maelstrom: enter or pick the first radius; Diameter, Orientation, Circumference, Area; Enter accepts the remembered radius"

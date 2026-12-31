@@ -45,6 +45,11 @@ impl VibocerosApp {
         !self.command_file.waiting_for_filename()
             && self.layer_prompt.is_none()
             && self.direction_session.is_none()
+            && self.curve_connect_session.is_none()
+            && self.curve_extend_session.is_none()
+            && self.curve_match_session.is_none()
+            && self.curve_seam_session.is_none()
+            && self.surface_seam_session.is_none()
             && self.end_analysis_pick.is_none()
             && self.zoom_factor_pending.is_none()
             && self.snap_size_pending.is_none()
@@ -243,6 +248,20 @@ impl VibocerosApp {
             } else {
                 "Pick regions or AllRegions; DeleteInput / CombineRegions / Output / SimplifyCurves; Enter accepts, Esc cancels"
             }
+        } else if let Some(p) = self
+            .curve_connect_session
+            .as_ref()
+            .filter(|_| self.subcurve_prompt.is_none())
+        {
+            p.hint()
+        } else if let Some(p) = &self.curve_extend_session {
+            p.hint()
+        } else if let Some(p) = &self.curve_match_session {
+            p.hint()
+        } else if let Some(p) = &self.curve_seam_session {
+            p.hint()
+        } else if let Some(p) = &self.surface_seam_session {
+            p.hint()
         } else if let Some(p) = &self.curve_chamfer_session {
             p.hint()
         } else if let Some(p) = &self.distribute_session {
@@ -259,7 +278,11 @@ impl VibocerosApp {
             p.hint()
         } else if let Some(p) = &self.blend_surface_prompt {
             p.hint()
+        } else if let Some(p) = self.chain_prompt.as_ref().filter(|p| p.sweep_rail()) {
+            p.hint()
         } else if let Some(p) = &self.sweep_session {
+            p.hint()
+        } else if let Some(p) = &self.sweep_two_rails {
             p.hint()
         } else if let Some(p) = &self.loft_prompt {
             p.hint()
@@ -287,13 +310,13 @@ impl VibocerosApp {
             edge_pattern_selection::HINT
         } else if self.length_units_pending {
             "Enter a unit name or Model_Units; Esc cancels Length"
+        } else if let Some(prompt) = &self.subcurve_prompt {
+            prompt.hint()
         } else if let Some(prompt) = &self.object_prompt {
             prompt.hint()
         } else if let Some(prompt) = &self.group_prompt {
             prompt.hint()
         } else if let Some(prompt) = &self.intersection_prompt {
-            prompt.hint()
-        } else if let Some(prompt) = &self.subcurve_prompt {
             prompt.hint()
         } else if let Some(prompt) = &self.edge_prompt {
             prompt.hint()
@@ -303,6 +326,8 @@ impl VibocerosApp {
             prompt.hint()
         } else if let Some(prompt) = &self.soft_crease_prompt {
             prompt.hint()
+        } else if self.picking_edge_blend_faces() {
+            edge_fillet::FACE_EDGES_HINT
         } else if let Some(prompt) = self.edge_fillet_prompt {
             prompt.hint()
         } else if self.unjoin_prompt.is_some() {
@@ -364,8 +389,14 @@ impl VibocerosApp {
                         "SetView"
                     } else if self.length_units_pending {
                         "Length units"
+                    } else if self.picking_edge_blend_chain()
+                        || self.chain_prompt.as_ref().is_some_and(|p| p.sweep_rail())
+                    {
+                        "ChainEdges"
                     } else if self.chain_prompt.is_some() {
                         "SelChain"
+                    } else if self.measuring_edge_blend_radius() {
+                        "FromCurve"
                     } else if let Some(kind) = self.nested_measurement_kind() {
                         kind.name()
                     } else if let Some(p) = &self.edge_pattern_prompt {
@@ -513,6 +544,7 @@ impl VibocerosApp {
                     }
                 });
                 if self.set_view_prompt.is_none() {
+                    self.show_curve_match_controls(ui);
                     self.show_edge_choices(ui);
                     self.show_hole_choices(ui);
                     self.show_rebuild_choices(ui);

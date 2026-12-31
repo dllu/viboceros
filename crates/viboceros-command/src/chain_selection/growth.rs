@@ -8,7 +8,11 @@ impl Session {
         next: ChainContinuation,
         journal: &mut Vec<UndoFrame>,
     ) -> Result<(), CommandError> {
-        journal.push(UndoFrame::new(state, next.index));
+        journal.push(UndoFrame::new(
+            state,
+            next.index,
+            Some((side, next.reversed)),
+        ));
         state.selected.insert(next.index);
         state.fronts[side] = Some((next.index, !next.reversed));
         if let Some(other) = state.fronts[1 - side]
@@ -28,15 +32,19 @@ impl Session {
         side: usize,
         candidates: Vec<ChainContinuation>,
         choice: usize,
+        one: bool,
     ) -> Result<Pending, CommandError> {
         let mut state = base.clone();
         let mut journal = Vec::new();
         self.append(&mut state, side, candidates[choice], &mut journal)?;
-        self.grow(&mut state, false, &mut journal, false)?;
+        if !one {
+            self.grow(&mut state, false, &mut journal, false)?;
+        }
         Ok(Pending {
             state,
             journal,
             candidates,
+            one,
         })
     }
     pub(super) fn grow(
@@ -63,7 +71,7 @@ impl Session {
                     break;
                 }
                 if next.len() > 1 && allow_proposal {
-                    return Ok(Some(self.propose(state, side, next, 0)?));
+                    return Ok(Some(self.propose(state, side, next, 0, one)?));
                 }
                 self.append(state, side, next[0], journal)?;
                 if one {

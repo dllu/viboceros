@@ -47,7 +47,7 @@ mod triangulate_tests;
 #[cfg(test)]
 mod unify_normals_tests;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum ObjectPromptPhase {
     Selecting,
     Options,
@@ -58,6 +58,7 @@ pub(super) enum ObjectPromptPhase {
     SmoothSteps,
     RebuildValue(&'static str),
     MergeSurfaceValue(&'static str),
+    RibbonValue(super::ribbon::Getter),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -74,6 +75,7 @@ pub(super) struct PendingObjectCommand {
     pub(super) cloud_action_target: Option<ObjectId>,
     pub(super) special_selection: Option<BTreeSet<ObjectId>>,
     pub(super) divide: Option<divide::Session>,
+    pub(super) divide_inputs: divide::Inputs,
     pub(super) modify_radius: Option<modify_radius::Session>,
     pub(super) reduce_polyline: Option<reduce_polyline::Session>,
     pub(super) mesh_conversion: Option<mesh_conversion::Session>,
@@ -105,6 +107,7 @@ impl PendingObjectCommand {
             cloud_action_target: None,
             special_selection: None,
             divide: None,
+            divide_inputs: Default::default(),
             modify_radius: None,
             reduce_polyline: None,
             mesh_conversion: None,
@@ -122,6 +125,9 @@ impl PendingObjectCommand {
     }
 
     pub(super) fn label(&self) -> &'static str {
+        if self.divide_inputs.editor().is_some() {
+            return "SubCrv";
+        }
         if let Some(session) = &self.mesh_conversion {
             return session.label();
         }
@@ -132,7 +138,7 @@ impl PendingObjectCommand {
             return session.label();
         }
         if let Some(session) = &self.divide {
-            return session.prompt.label();
+            return session.label();
         }
         match self.phase {
             ObjectPromptPhase::Menu(index) => self.description.menus[index].name,
@@ -145,6 +151,7 @@ impl PendingObjectCommand {
             ObjectPromptPhase::RebuildValue(name) | ObjectPromptPhase::MergeSurfaceValue(name) => {
                 name
             }
+            ObjectPromptPhase::RibbonValue(getter) => getter.name(),
             _ => self.description.command,
         }
     }
@@ -189,6 +196,12 @@ impl PendingObjectCommand {
         if self.description.command == "FilletCorners" {
             return "Select curves to fillet; Enter sets the radius, Esc cancels";
         }
+        if self.description.command == maelstrom_prompt::FIT_POINTS_PROMPT {
+            return "Select at least three points or grips for the first circle. Enter fits, Esc cancels";
+        }
+        if self.description.command == "Ribbon" && self.phase == ObjectPromptPhase::Selecting {
+            return "Select a curve to ribbon, choose SubCrv, or edit Ribbon options";
+        }
         if self.description.command == "CrvDeviation" {
             return "Select exactly two curves; SubCrv picks a portion; Enter measures, Esc cancels";
         }
@@ -209,10 +222,12 @@ impl PendingObjectCommand {
                         .next()
                         .unwrap()
                         .trim_start_matches(['_', '-']);
-                    name.eq_ignore_ascii_case("RailName") || name.eq_ignore_ascii_case("RailId")
+                    ["RailName", "RailId", "RailEdge"]
+                        .iter()
+                        .any(|option| name.eq_ignore_ascii_case(option))
                 })
             }) {
-                return "Select profiles in order; Point/StartPoint/EndPoint/Undo; Enter sweeps along the specified rail, Esc cancels";
+                return "Select profiles in order, then press Enter. Point / StartPoint / EndPoint / Undo. Esc cancels";
             }
             if self.command_override.as_ref().is_some_and(|input| {
                 input.split_whitespace().any(|word| {
@@ -223,19 +238,21 @@ impl PendingObjectCommand {
                         .eq_ignore_ascii_case("Parameters")
                 })
             }) {
-                return "Select profiles in parameter order, then the rail last; Point/StartPoint/EndPoint/Undo; Enter sweeps, Esc cancels";
+                return "Select profiles in parameter order, then the rail. Press Enter to continue. Point / StartPoint / EndPoint / Undo. Esc cancels";
             }
-            return "Select the rail first, then profiles in order (or only profiles for a named rail); Point/StartPoint/EndPoint/Undo; Enter sweeps, Esc cancels";
+            return "Select the rail first, then profiles in order. Press Enter to continue. Point / StartPoint / EndPoint / Undo. Esc cancels";
         }
-        if self.description.command == "Divide" {
-            return if self.phase == ObjectPromptPhase::Selecting {
-                if self.description.workflow == ObjectSelectionWorkflow::OptionsDuringSelection {
-                    "Select curves; Enter divides, Esc cancels"
-                } else {
-                    "Select curves; Enter opens division options, Esc cancels"
-                }
+        if let Some(session) = &self.divide {
+            return session.hint();
+        }
+        if self.description.command == "Divide" && self.phase == ObjectPromptPhase::Selecting {
+            if let Some(hint) = self.divide_inputs.hint() {
+                return hint;
+            }
+            return if self.description.workflow == ObjectSelectionWorkflow::OptionsDuringSelection {
+                "Select curves. Enter divides, Esc cancels"
             } else {
-                "Enter a number or choose Length, EqualChordLength, NumberSegments or output options; Enter creates the previewed result, Esc cancels"
+                "Select curves or choose SubCrv. Enter continues, Esc cancels"
             };
         }
         if self.description.command == "BooleanUnion" {
@@ -345,6 +362,7 @@ impl PendingObjectCommand {
             return "Select objects or type options; Enter finishes, Esc cancels";
         }
         match self.phase {
+            ObjectPromptPhase::RibbonValue(getter) => getter.hint(),
             ObjectPromptPhase::RebuildValue(_) | ObjectPromptPhase::MergeSurfaceValue(_) => {
                 "Enter an option value; Enter keeps it, Esc cancels"
             }
@@ -498,6 +516,14 @@ impl VibocerosApp {
     }
 
     pub(super) fn viewport_object_filter(&self) -> Option<ObjectSelectionFilter> {
+        if self.divide_options_active()
+            && self.plane_prompt.is_none()
+            && self.nested_measurement.is_none()
+        {
+            return self
+                .picking_divide_direction()
+                .then_some(ObjectSelectionFilter::Curves);
+        }
         if self.plane_prompt.is_none()
             && self.subcurve_prompt.is_none()
             && self.nested_measurement.is_some()
@@ -540,7 +566,25 @@ impl VibocerosApp {
                 .selecting()
                 .then_some(ObjectSelectionFilter::Parametric);
         }
-        if self.picking_curve_chamfer() || self.picking_curve_fillet() {
+        if self.curve_seam_session.is_some() && self.plane_prompt.is_none() {
+            return self
+                .selecting_curve_seams()
+                .then_some(ObjectSelectionFilter::ClosedCurves);
+        }
+        if let Some(session) = &self.surface_seam_session
+            && self.plane_prompt.is_none()
+        {
+            return session.selecting().then_some(ObjectSelectionFilter::ClosedSurfaces);
+        }
+        if self.picking_curve_extend_boundaries() {
+            return Some(ObjectSelectionFilter::Any);
+        }
+        if self.picking_curve_connect()
+            || self.picking_curve_extend_source()
+            || self.picking_curve_match()
+            || self.picking_curve_chamfer()
+            || self.picking_curve_fillet()
+        {
             return Some(ObjectSelectionFilter::Curves);
         }
         if self.picking_line_curve()
@@ -634,6 +678,9 @@ impl VibocerosApp {
         if let Some(p) = &self.sweep_session {
             return p.selecting().then_some(ObjectSelectionFilter::Curves);
         }
+        if let Some(p) = &self.sweep_two_rails {
+            return p.selecting().then_some(ObjectSelectionFilter::Curves);
+        }
         if let Some(p) = &self.loft_prompt {
             return p.selecting().then_some(ObjectSelectionFilter::Curves);
         }
@@ -689,6 +736,9 @@ impl VibocerosApp {
     }
 
     pub(super) fn try_start_object_prompt(&mut self, input: &str) -> bool {
+        if self.try_start_divide_subcurve(input) {
+            return true;
+        }
         // Move's Normal descriptor describes its later read-only reference
         // prompt. Source selection must still use the transform workflow.
         let words = input.split_whitespace().collect::<Vec<_>>();
@@ -758,6 +808,7 @@ impl VibocerosApp {
                 cloud_action_target: None,
                 special_selection: Some(BTreeSet::new()),
                 divide: None,
+                divide_inputs: Default::default(),
                 modify_radius: None,
                 reduce_polyline: None,
                 mesh_conversion: None,
@@ -812,6 +863,7 @@ impl VibocerosApp {
                 cloud_action_target: Some(target),
                 special_selection: None,
                 divide: None,
+                divide_inputs: Default::default(),
                 modify_radius: None,
                 reduce_polyline: None,
                 mesh_conversion: None,
@@ -851,6 +903,7 @@ impl VibocerosApp {
                 cloud_action_target: None,
                 special_selection: None,
                 divide: None,
+                divide_inputs: Default::default(),
                 modify_radius: None,
                 reduce_polyline: None,
                 mesh_conversion: None,
@@ -895,6 +948,7 @@ impl VibocerosApp {
                 cloud_action_target: None,
                 special_selection: None,
                 divide: None,
+                divide_inputs: Default::default(),
                 modify_radius: None,
                 reduce_polyline: None,
                 mesh_conversion: None,
@@ -913,6 +967,7 @@ impl VibocerosApp {
                 if words.iter().skip(1).any(|w| {
                     let name = w.split('=').next().unwrap().trim_start_matches(['_', '-']);
                     name.eq_ignore_ascii_case("RailName") || name.eq_ignore_ascii_case("RailId")
+                        || (description.command == "Sweep1" && name.eq_ignore_ascii_case("RailEdge"))
                 }) {
                     1
                 } else {
@@ -1023,7 +1078,13 @@ impl VibocerosApp {
         {
             return false;
         }
-        if preselected {
+        let preselected_sweep_review = preselected
+            && description.command == "Sweep1"
+            && words.len() == 1
+            && !words[0].contains('-')
+            && (self.review_open_sweep_profiles(words[0])
+                || self.should_review_preselected_sweep());
+        if preselected && !preselected_sweep_review {
             if matches!(
                 description.command,
                 "QuadrangulateMesh" | "TriangulateNonPlanarQuads"
@@ -1080,6 +1141,7 @@ impl VibocerosApp {
                         cloud_action_target: None,
                         special_selection: None,
                         divide: None,
+                        divide_inputs: Default::default(),
                         modify_radius: None,
                         reduce_polyline: None,
                         mesh_conversion: None,
@@ -1184,6 +1246,7 @@ impl VibocerosApp {
                 cloud_action_target: None,
                 special_selection: None,
                 divide: None,
+                divide_inputs: Default::default(),
                 modify_radius: None,
                 reduce_polyline: None,
                 mesh_conversion: None,
@@ -1204,7 +1267,11 @@ impl VibocerosApp {
         self.initialize_weight_prompt(input);
         self.initialize_sweep_prompt(input);
         self.push_log(format!("> {input}"));
-        self.log_object_prompt();
+        if preselected_sweep_review {
+            self.finish_sweep_input();
+        } else {
+            self.log_object_prompt();
+        }
         true
     }
 
@@ -1244,6 +1311,12 @@ impl VibocerosApp {
     }
 
     pub(super) fn try_continue_object_prompt(&mut self, input: &str) -> bool {
+        if self.continue_maelstrom_fit(input) {
+            return true;
+        }
+        if self.sweep_two_rails.is_some() {
+            return self.continue_sweep_two_rails(input);
+        }
         if self.continue_curve_offset(input) {
             return true;
         }
@@ -1255,7 +1328,17 @@ impl VibocerosApp {
         {
             return false;
         }
+        if let Some(handled) = self.continue_ribbon_source_options(input) {
+            return handled;
+        }
         if self.continue_merge_surface_options(input) {
+            return true;
+        }
+        if input
+            .trim_start_matches(['_', '-'])
+            .eq_ignore_ascii_case("SubCrv")
+            && self.start_ribbon_portion()
+        {
             return true;
         }
         if self.continue_length_choices(input)
@@ -1314,7 +1397,7 @@ impl VibocerosApp {
         if self.continue_rebuild_options(input) {
             return true;
         }
-        if self.continue_divide_prompt(input) {
+        if self.continue_divide_subcurves(input) || self.continue_divide_prompt(input) {
             return true;
         }
         if self.continue_smooth_options(input) {
@@ -2147,9 +2230,24 @@ impl VibocerosApp {
         self.length_choices = None;
         self.length_units_pending = false;
         self.clear_sweep_input();
+        if self.chain_prompt.as_ref().is_some_and(|p| p.sweep_rail()) {
+            self.chain_prompt = None;
+        }
+        self.sweep_two_rails = None;
+        self.finish_sweep_two_rail_point_getter();
         self.rebuild_preview = None;
         self.weight_prompt = None;
         if let Some(pending) = self.object_prompt.take() {
+            if pending.description.command == maelstrom_prompt::FIT_POINTS_PROMPT {
+                self.finish_maelstrom_session();
+            }
+            if matches!(pending.phase, ObjectPromptPhase::RibbonValue(getter) if getter.takes_point())
+            {
+                self.active_command = None;
+                self.drafting_plane = None;
+                self.point_constraint = None;
+                self.point_filter = None;
+            }
             if matches!(
                 pending.description.command,
                 "QuadrangulateMesh" | "TriangulateNonPlanarQuads"
@@ -2210,7 +2308,7 @@ impl VibocerosApp {
             if let Some(selection_before) = pending.selection_before {
                 if matches!(
                     pending.description.command,
-                    "Sweep1" | "Dir" | "FilletCorners"
+                    "Sweep1" | "Sweep2" | "Dir" | "FilletCorners"
                 ) {
                     self.restore_curve_selection(selection_before);
                 } else if let Err(error) = self
@@ -2255,6 +2353,10 @@ impl VibocerosApp {
     ) {
         if self.sweep_session.is_some() {
             self.select_sweep_objects(ids, mode);
+            return;
+        }
+        if self.sweep_two_rails.is_some() {
+            self.select_sweep_two_rail_curves(ids, mode);
             return;
         }
         if self.curve_boolean_prompt.is_some() {
@@ -2380,6 +2482,9 @@ impl VibocerosApp {
         match result {
             Ok(count) => self.push_log(format!("Selected {count} object(s); Enter continues")),
             Err(error) => self.push_log(format!("Error: {error}")),
+        }
+        if let Some(pending) = self.object_prompt.as_mut() {
+            pending.divide_inputs.sync_order(&self.document);
         }
         self.record_curve_offset_whole_sources();
         if self.picking_nurbs_edges() {

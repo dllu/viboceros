@@ -18,7 +18,7 @@ pub use mesh_intersections::{MeshIntersections, mesh_intersections, mesh_self_in
 mod construction;
 mod edge_blends;
 mod shell;
-pub use edge_blends::{ChamferRailType, EdgeBlendRailType};
+pub use edge_blends::{ChamferRailType, EdgeBlendProfile, EdgeBlendRailType, EdgeBlendSizes};
 
 mod boundary_extension;
 mod curve_blend;
@@ -91,15 +91,18 @@ pub use knot_refinement::{
     interpolate_endpoints, interpolate_open_point_grid, interpolate_point_grid,
     interpolate_surface_blend, interpolate_surface_in_basis, loft_surface, loft_surface_rebuilt,
     loft_surface_refitted, loft_surface_refitted_with_angle, loft_surface_with_end_points,
-    make_curve_non_periodic, make_curve_periodic, make_surface_non_periodic, make_surface_periodic,
-    match_curve_end, morph_interpolation, point_grid_brep, prepare_loft_sections, rebuild_curve,
-    rebuild_surface, rebuild_sweep_sections, reduce_curve_knots_in_range,
-    reduce_surface_knots_in_range, remove_curve_knot, remove_curve_knot_at_value,
-    remove_curve_multiple_knots, remove_periodic_surface_knot, remove_surface_knot,
-    remove_surface_multiple_knots, ruled_surface, split_curve, split_curve_at_parameters,
-    split_surface, subcurve, subcurve_at_arc_length, surface_isocurve, surface_single_span_patches,
-    surface_tweens, surface_tweens_refitted, surface_tweens_sampled, sweep_model,
-    sweep_model_with_point_ends, sweep_surface, trim_curve, trim_surface, trim_surface_direction,
+    loft_surface_with_matched_ends, make_curve_non_periodic, make_curve_periodic,
+    make_surface_non_periodic, make_surface_periodic, match_curve_contact, match_curve_end,
+    morph_interpolation, point_grid_brep, prepare_loft_sections, rebuild_curve, rebuild_loft_profiles,
+    rebuild_surface,
+    rebuild_sweep_sections, reduce_curve_knots_in_range, reduce_surface_knots_in_range, refit_closed_sweep,
+    remove_curve_knot, remove_curve_knot_at_value, remove_curve_multiple_knots,
+    remove_periodic_surface_knot, remove_surface_knot, remove_surface_multiple_knots,
+    ruled_surface, split_curve, split_curve_at_parameters, split_surface, subcurve,
+    subcurve_at_arc_length, surface_isocurve, surface_single_span_patches, surface_tweens,
+    surface_tweens_refitted, surface_tweens_sampled, sweep_model, sweep_model_with_point_ends,
+    sweep_profile_miters, sweep_profile_miters_with_section_domain,
+    sweep_surface, trim_curve, trim_surface, trim_surface_direction,
 };
 mod coplanar_merge;
 mod face_creases;
@@ -107,7 +110,12 @@ mod shape;
 mod silhouette;
 mod surface_extrusion;
 mod two_rail_sweep;
-pub use two_rail_sweep::two_rail_sweep_surface;
+pub use two_rail_sweep::{
+    MAX_TWO_RAIL_SLASHES, TwoRailEdgeSupport, TwoRailSweepMatching, TwoRailSweepOptions,
+    two_rail_point_stations, two_rail_slash_paths, two_rail_sweep_surface,
+    two_rail_sweep_surface_matched, two_rail_sweep_surface_with_options,
+    two_rail_sweep_surface_with_point_ends,
+};
 mod network_surface;
 pub use network_surface::{
     FittedGordonNetwork, GordonCurveFamilyFit, GordonCurveFitClock, GordonCurveFitInput,
@@ -118,6 +126,7 @@ mod rail_revolve;
 pub use rail_revolve::{rail_revolved_brep, rail_revolved_surface};
 mod tapered;
 pub use shape::StitchResult;
+pub use tapered::TaperCorner;
 
 /// A native manifold sheet or solid, owned independently of a document.
 /// Sheet handles cannot be passed to the closed-solid Boolean interface.

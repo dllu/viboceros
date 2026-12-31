@@ -34,6 +34,7 @@ fn surface_taper_options_and_face_selectors_are_strict() {
     assert!(!input.options.solid);
     assert_eq!(input.faces, SurfaceFaces::Indices(vec![0]));
     assert!(SurfaceTaperedInput::parse(&["DraftAngle=90"]).is_err());
+    assert!(SurfaceTaperedInput::parse(&["_SplitAtTangents=_No"]).is_err());
     assert!(SurfaceTaperedInput::parse(&["Face=0", "Faces=All"]).is_err());
     assert!(!SurfaceTaperedInput::default().options.solid);
 }
@@ -97,7 +98,7 @@ fn surface_taper_curved_base_delete_history_and_explicit_displacement() {
     assert!(doc.object(s).is_none());
 }
 #[test]
-fn surface_taper_later_oblique_face_preserves_batch_and_redo() {
+fn surface_taper_later_in_plane_axis_preserves_batch_and_redo() {
     let mut doc = Document::default();
     let registry = CommandRegistry::with_builtins();
     let a = doc.add_geometry(patch(false)).unwrap();
@@ -197,3 +198,5 @@ fn surface_taper_numeric_direction_uses_the_face_plane_independently_of_cplane()
             < 1e-4
     );
 }
+
+mod boundary;

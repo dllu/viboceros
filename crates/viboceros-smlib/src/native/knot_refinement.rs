@@ -13,17 +13,20 @@ pub use interpolation::{
     fit_surface_with_bound, interpolate_affine_greville, interpolate_curve,
     interpolate_curve_for_command, interpolate_endpoints, interpolate_open_point_grid,
     interpolate_point_grid, interpolate_surface_blend, interpolate_surface_in_basis,
-    make_curve_periodic, make_surface_periodic, match_curve_end, morph_interpolation,
+    make_curve_periodic, make_surface_periodic, match_curve_contact, match_curve_end, morph_interpolation,
     point_grid_brep, rebuild_curve, rebuild_surface, surface_tweens, surface_tweens_refitted,
     surface_tweens_sampled,
 };
 use interpolation::{
     solve_cubic_system, solve_interpolation, solve_rebuild_interpolation, solve_with_fixed_rows,
 };
+pub(super) use interpolation::solve_uniform_system;
 pub use loft::{
     fit_sweep_model_surface, loft_surface, loft_surface_rebuilt, loft_surface_refitted,
-    loft_surface_refitted_with_angle, loft_surface_with_end_points, prepare_loft_sections,
-    rebuild_sweep_sections, ruled_surface, sweep_model, sweep_model_with_point_ends, sweep_surface,
+    loft_surface_refitted_with_angle, loft_surface_with_end_points, loft_surface_with_matched_ends,
+    prepare_loft_sections, rebuild_loft_profiles, rebuild_sweep_sections, refit_closed_sweep, ruled_surface, sweep_model,
+    sweep_model_with_point_ends, sweep_profile_miters, sweep_profile_miters_with_section_domain,
+    sweep_surface,
 };
 pub use trim::{
     change_curve_seam, change_surface_seam, curve_bezier_spans, split_curve,
@@ -128,7 +131,7 @@ unsafe extern "C" {
     ) -> c_int;
 }
 
-fn clamp_curve(source: &NurbsCurve) -> Result<NurbsCurve, Error> {
+pub(super) fn clamp_curve(source: &NurbsCurve) -> Result<NurbsCurve, Error> {
     let domain = source.domain();
     let target = source.degree() + 1;
     let result = insert_curve_knot(source, *domain.start(), target)?;

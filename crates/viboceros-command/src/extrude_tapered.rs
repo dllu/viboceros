@@ -2,8 +2,21 @@
 use super::*;
 pub use crate::extrude_surface::Distance;
 use crate::extrude_surface::parse_face_extrusion_distance;
+use crate::surface_reference::{BoundaryInput, BoundaryRef};
+pub use crate::tapered_boundary::TaperedBoundaryOutcome;
 
-pub const USAGE: &str = "ExtrudeCrvTapered distance | base target [DraftAngle=degrees] [Solid=Yes|No] [Corners=Sharp|Round] [DeleteInput=Yes|No] [Direction=x,y,z] [FlipAngle]";
+mod partitions;
+
+/// Geometry captured by the interactive distance and boundary getters.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct TaperedBoundaryPreview {
+    pub distance: Option<f64>,
+    /// World-space displacement from the distance base to the cutter hit.
+    pub pick_offset: Option<Vector3>,
+}
+
+pub const USAGE: &str = "ExtrudeCrvTapered distance | base target | ToBoundary=id[:face] [DraftAngle=degrees] [Solid=Yes|No] [Corners=Sharp|Round|Smooth] [DeleteInput=Yes|No] [Direction=x,y,z] [FlipAngle] [SplitAtTangents=Yes|No]";
+const COMMAND_NAME: &str = "ExtrudeCrvTapered";
 pub(super) struct ExtrudeTaperedCommand {
     pub(super) settings: std::sync::Arc<remembered::Remembered<TaperedExtrusionSettings>>,
 }
@@ -24,6 +37,19 @@ impl Default for TaperedExtrusionSettings {
 }
 
 impl TaperedExtrusionSettings {
+    pub(super) fn boundary_options(
+        self,
+        mut options: TaperedExtrusionOptions,
+    ) -> TaperedExtrusionOptions {
+        if options.draft_angle == 0. {
+            options.draft_angle = if self.options.draft_angle == 0. {
+                TaperedExtrusionOptions::default().draft_angle
+            } else {
+                self.options.draft_angle
+            };
+        }
+        options
+    }
     pub(super) fn after_success(options: TaperedExtrusionOptions, distance: f64) -> Self {
         Self {
             options: TaperedExtrusionOptions {
@@ -35,22 +61,52 @@ impl TaperedExtrusionSettings {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TaperCorners {
+    #[default]
+    Sharp,
+    Round,
+    Smooth,
+}
+
+impl TaperCorners {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Sharp => "Sharp",
+            Self::Round => "Round",
+            Self::Smooth => "Smooth",
+        }
+    }
+
+    pub(super) fn kernel(self) -> viboceros_smlib::TaperCorner {
+        use viboceros_smlib::TaperCorner;
+
+        match self {
+            Self::Sharp => TaperCorner::Sharp,
+            Self::Round => TaperCorner::Round,
+            Self::Smooth => TaperCorner::Smooth,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TaperedExtrusionOptions {
     pub draft_angle: f64,
     pub solid: bool,
-    pub round_corners: bool,
+    pub corners: TaperCorners,
     pub delete_input: bool,
     pub direction: Option<Vector3>,
+    pub split_at_tangents: bool,
 }
 impl Default for TaperedExtrusionOptions {
     fn default() -> Self {
         Self {
             draft_angle: 5.,
             solid: false,
-            round_corners: false,
+            corners: TaperCorners::Sharp,
             delete_input: false,
             direction: None,
+            split_at_tangents: false,
         }
     }
 }
@@ -65,9 +121,35 @@ impl TaperedExtrusionOptions {
 
     pub fn recognizes(word: &str) -> bool {
         word.contains('=')
-            || ["Solid", "DeleteInput", "FlipAngle"]
-                .iter()
-                .any(|key| word.trim_start_matches('_').eq_ignore_ascii_case(key))
+            || [
+                "Solid",
+                "DeleteInput",
+                "FlipAngle",
+                "ToBoundary",
+                "SplitAtTangents",
+            ]
+            .iter()
+            .any(|key| word.trim_start_matches('_').eq_ignore_ascii_case(key))
+    }
+
+    /// Parse the options accepted before a distance or a cutter pick.
+    pub fn parse_command_options(
+        words: &[&str],
+        defaults: Self,
+    ) -> Result<(Self, BoundaryInput), CommandError> {
+        let mut boundary = BoundaryInput::None;
+        let mut options = Vec::with_capacity(words.len());
+        for &word in words {
+            if let Some(parsed) = BoundaryInput::parse_option(word)? {
+                if boundary != BoundaryInput::None {
+                    return Err(CommandError::Usage(USAGE));
+                }
+                boundary = parsed;
+            } else {
+                options.push(word);
+            }
+        }
+        Ok((Self::parse_with_options(&options, defaults)?, boundary))
     }
     /// Apply one accepted option line atomically, retaining prior values.
     pub fn update(&mut self, words: &[&str]) -> Result<(), CommandError> {
@@ -105,14 +187,16 @@ impl TaperedExtrusionOptions {
                 }
                 "solid" => next.solid = toggle(next.solid)?,
                 "deleteinput" => next.delete_input = toggle(next.delete_input)?,
+                "splitattangents" => next.split_at_tangents = toggle(next.split_at_tangents)?,
                 "corners" => {
-                    next.round_corners = match required()?
+                    next.corners = match required()?
                         .trim_start_matches('_')
                         .to_ascii_lowercase()
                         .as_str()
                     {
-                        "sharp" => false,
-                        "round" => true,
+                        "sharp" => TaperCorners::Sharp,
+                        "round" => TaperCorners::Round,
+                        "smooth" => TaperCorners::Smooth,
                         _ => return Err(CommandError::Usage(USAGE)),
                     }
                 }
@@ -133,17 +217,21 @@ impl TaperedExtrusionOptions {
         *self = next;
         Ok(())
     }
-    pub fn command_options(self) -> String {
+    pub fn command_options(self, surface: bool) -> String {
         let mut result = format!(
             "DraftAngle={} Solid={} Corners={} DeleteInput={}",
             self.draft_angle,
             if self.solid { "Yes" } else { "No" },
-            if self.round_corners { "Round" } else { "Sharp" },
+            self.corners.name(),
             if self.delete_input { "Yes" } else { "No" }
         );
         if let Some(direction) = self.direction {
             let [x, y, z] = direction.to_array();
             result.push_str(&format!(" Direction={x},{y},{z}"));
+        }
+        if !surface {
+            let value = if self.split_at_tangents { "Yes" } else { "No" };
+            result.push_str(&format!(" SplitAtTangents={value}"));
         }
         result
     }
@@ -151,7 +239,10 @@ impl TaperedExtrusionOptions {
 
 impl Command for ExtrudeTaperedCommand {
     fn name(&self) -> &'static str {
-        "ExtrudeCrvTapered"
+        COMMAND_NAME
+    }
+    fn commits_on_error(&self, error: &CommandError) -> bool {
+        matches!(error, CommandError::SurfaceExtrusionBoundaryRejected)
     }
     fn object_selection_prompt(
         &self,
@@ -160,7 +251,7 @@ impl Command for ExtrudeTaperedCommand {
         if args.iter().any(|s| !TaperedExtrusionOptions::recognizes(s)) {
             return Ok(None);
         }
-        TaperedExtrusionOptions::parse_with_options(args, self.settings.get().options)?;
+        TaperedExtrusionOptions::parse_command_options(args, self.settings.get().options)?;
         Ok(Some(ObjectSelectionPrompt {
             command: self.name(),
             filter: ObjectSelectionFilter::Curves,
@@ -179,7 +270,34 @@ impl Command for ExtrudeTaperedCommand {
         args: &[&str],
         context: CommandContext,
     ) -> Result<String, CommandError> {
-        let (options, distance) = parse(args, self.settings.get().options)?;
+        let settings = self.settings.get();
+        let (words, positional): (Vec<_>, Vec<_>) = args
+            .iter()
+            .copied()
+            .partition(|s| TaperedExtrusionOptions::recognizes(s));
+        let (options, boundary) =
+            TaperedExtrusionOptions::parse_command_options(&words, settings.options)?;
+        match boundary {
+            BoundaryInput::None => {}
+            BoundaryInput::Select => return Err(CommandError::Usage("Select a boundary surface")),
+            BoundaryInput::Reference(reference) => {
+                if !positional.is_empty() {
+                    return Err(CommandError::Usage(USAGE));
+                }
+                let count = run_boundary(
+                    doc,
+                    &self.settings,
+                    options,
+                    reference,
+                    context.construction_plane,
+                    TaperedBoundaryPreview::default(),
+                )?
+                .cut_count()?;
+                return Ok(format!("Tapered {count} curve object(s) to the boundary"));
+            }
+        }
+        let distance =
+            parse_face_extrusion_distance(&positional, options.direction.is_some(), USAGE)?;
         let curves = doc
             .selected_objects()
             .filter_map(|o| {
@@ -224,17 +342,89 @@ impl Command for ExtrudeTaperedCommand {
         Ok(format!("Tapered {count} curve object(s)"))
     }
 }
-fn parse(
-    args: &[&str],
-    defaults: TaperedExtrusionOptions,
-) -> Result<(TaperedExtrusionOptions, Distance), CommandError> {
-    let (options, positional): (Vec<_>, Vec<_>) = args
-        .iter()
-        .copied()
-        .partition(|s| TaperedExtrusionOptions::recognizes(s));
-    let options = TaperedExtrusionOptions::parse_with_options(&options, defaults)?;
-    let distance = parse_face_extrusion_distance(&positional, options.direction.is_some(), USAGE)?;
-    Ok((options, distance))
+
+impl CommandRegistry {
+    /// Accept a curve cutter pick with the distance captured on entry to the
+    /// boundary getter. Use the same editing transaction as the typed command.
+    pub fn execute_curve_tapered_boundary(
+        &self,
+        doc: &mut Document,
+        reference: BoundaryRef,
+        options: TaperedExtrusionOptions,
+        plane: Frame3,
+        preview_distance: Option<f64>,
+    ) -> Result<TaperedBoundaryOutcome, CommandError> {
+        self.execute_curve_tapered_boundary_pick(
+            doc,
+            reference,
+            options,
+            plane,
+            TaperedBoundaryPreview {
+                distance: preview_distance,
+                pick_offset: None,
+            },
+        )
+    }
+
+    /// Use the actual cutter hit to choose the pull side of an interactive cut.
+    pub fn execute_curve_tapered_boundary_pick(
+        &self,
+        doc: &mut Document,
+        reference: BoundaryRef,
+        options: TaperedExtrusionOptions,
+        plane: Frame3,
+        preview: TaperedBoundaryPreview,
+    ) -> Result<TaperedBoundaryOutcome, CommandError> {
+        let result = run_command_transaction_with_policy(
+            doc,
+            COMMAND_NAME,
+            |doc| {
+                run_boundary(
+                    doc,
+                    &self.curve_tapered_settings,
+                    options,
+                    reference,
+                    plane,
+                    preview,
+                )
+            },
+            |error| matches!(error, CommandError::SurfaceExtrusionBoundaryRejected),
+        );
+        if !matches!(result, Ok(TaperedBoundaryOutcome::Fallback)) {
+            finish_command_selection(doc, COMMAND_NAME, &result);
+        }
+        result
+    }
+}
+
+fn run_boundary(
+    doc: &mut Document,
+    settings: &remembered::Remembered<TaperedExtrusionSettings>,
+    options: TaperedExtrusionOptions,
+    reference: BoundaryRef,
+    plane: Frame3,
+    mut preview: TaperedBoundaryPreview,
+) -> Result<TaperedBoundaryOutcome, CommandError> {
+    let previous = settings.get();
+    let options = previous.boundary_options(options);
+    preview.distance = preview.distance.map(f64::abs).filter(|d| d.is_finite());
+    let outcome = crate::tapered_boundary::apply(
+        doc,
+        crate::tapered_boundary::Inputs::Curves(preview),
+        options,
+        reference,
+        plane,
+    )?;
+    if matches!(outcome, TaperedBoundaryOutcome::Cut(_)) {
+        settings.set(TaperedExtrusionSettings::after_success(
+            options,
+            preview
+                .distance
+                .filter(|d| *d > doc.tolerance().absolute())
+                .unwrap_or(previous.distance),
+        ));
+    }
+    Ok(outcome)
 }
 
 impl Distance {
@@ -278,7 +468,7 @@ pub(super) fn retain_selected_inputs(
     Ok(())
 }
 
-fn local_profile(
+pub(super) fn local_profile(
     curve: &NurbsCurve,
 ) -> Result<(Point3, viboceros_smlib::KernelCurve), CommandError> {
     let origin = curve.evaluate(*curve.domain().start())?;
@@ -290,7 +480,7 @@ fn local_profile(
     ))
 }
 
-fn profile_normal(
+pub(super) fn profile_normal(
     profile: &viboceros_smlib::KernelCurve,
     tolerance: Tolerance,
 ) -> Result<Option<Vector3>, CommandError> {
@@ -318,17 +508,17 @@ pub fn produce_curve(
     cplane: Frame3,
     tolerance: Tolerance,
 ) -> Result<Brep, CommandError> {
-    use viboceros_smlib::Shape;
     let (origin, profile) = local_profile(curve)?;
     let (displacement, draft) = displacement_and_draft(distance, options, || {
         Ok(profile_normal(&profile, tolerance)?.unwrap_or(cplane.z_axis().as_vector()))
     })?;
     let cap = options.solid && curve.is_closed()?;
-    let brep = Shape::tapered_extrusion(
+    Ok(produce_curve_shape(
+        curve,
         &profile,
         displacement,
         draft,
-        options.round_corners,
+        options,
         cap,
         tolerance,
     )?
@@ -336,13 +526,39 @@ pub fn produce_curve(
     .transformed(
         AffineTransform3::from_translation(Point3::try_new(0., 0., 0.)?.vector_to(origin)?),
         tolerance,
-    )?;
-    if cap && !brep.is_solid() {
-        return Err(CommandError::Usage(
-            "Tapered extrusion did not produce a closed solid",
-        ));
+    )?)
+}
+
+pub(super) fn produce_curve_shape(
+    source: &NurbsCurve,
+    profile: &viboceros_smlib::KernelCurve,
+    displacement: Vector3,
+    draft: f64,
+    options: TaperedExtrusionOptions,
+    capped: bool,
+    tolerance: Tolerance,
+) -> Result<viboceros_smlib::Shape, viboceros_smlib::Error> {
+    use viboceros_smlib::Shape;
+
+    if draft == 0. {
+        return Shape::linear_sweep(&[profile], displacement, capped, tolerance);
     }
-    Ok(brep)
+    let cuts = partitions::for_sweep(
+        source,
+        displacement,
+        draft,
+        options.split_at_tangents,
+        tolerance,
+    )?;
+    Shape::tapered_extrusion_partitioned(
+        profile,
+        displacement,
+        draft,
+        options.corners.kernel(),
+        capped,
+        tolerance,
+        &cuts,
+    )
 }
 #[cfg(test)]
 mod tests;

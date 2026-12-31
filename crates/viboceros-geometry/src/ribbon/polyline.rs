@@ -2,7 +2,11 @@
 use super::corner::{RibbonCornerStyle, smooth_corner};
 mod assembly;
 mod correspondence;
-use crate::curve_offset::{polyline_offset_corner_arc, polyline_offset_layout};
+mod global;
+mod open;
+use crate::curve_offset::{
+    polyline_offset_corner_arc, polyline_offset_corner_layout, polyline_offset_layout_with_trim,
+};
 use crate::{
     Brep, GeometryError, LineSegment, NurbsCurve, NurbsSurface, Point3, Polyline3, Real, Tolerance,
     UnitVector3, WeightedPoint3, join_breps,
@@ -18,11 +22,11 @@ const MAX_PATCHES: usize = 4096;
 /// retaining shared source vertices. BothSides sews at original source edges.
 ///
 /// U spans [0,abs(distance)]; segment V charts retain the source parameters and
-/// fan V charts follow their offset curve. Signed distance chooses the first
+/// fan V charts start at the source corner. Signed distance chooses the first
 /// side. Smooth corners use cubic tangent fans. Sharp seam clips can omit
 /// extra fans when both incident strips extend at other corners. Returned
 /// containers can include shells connected only at declared corner vertices.
-/// This does not trim self-intersections or implement command/object policies.
+/// Closed inward Sharp offsets also discard the rails of collapsed regions.
 pub fn try_polyline_ribbon(
     source: &Polyline3,
     distance: Real,
@@ -53,6 +57,42 @@ pub fn try_polyline_ribbon_with_ruled<E: From<GeometryError>>(
     corner: impl Into<RibbonCornerStyle>,
     ruled: &mut impl FnMut(&NurbsCurve, &NurbsCurve) -> Result<NurbsSurface, E>,
 ) -> Result<Vec<Brep>, E> {
+    try_polyline_ribbon_with_trim(
+        source, distance, both_sides, normal, tolerance, corner, true, ruled,
+    )
+}
+
+/// Preserve each untrimmed strip at crossing inside corners when Trim is off.
+#[allow(clippy::too_many_arguments)]
+pub fn try_polyline_ribbon_with_trim<E: From<GeometryError>>(
+    source: &Polyline3,
+    distance: Real,
+    both_sides: bool,
+    normal: UnitVector3,
+    tolerance: Tolerance,
+    corner: impl Into<RibbonCornerStyle>,
+    trim: bool,
+    ruled: &mut impl FnMut(&NurbsCurve, &NurbsCurve) -> Result<NurbsSurface, E>,
+) -> Result<Vec<Brep>, E> {
+    try_polyline_ribbon_with_pick(
+        source, distance, both_sides, normal, tolerance, corner, trim, None, ruled,
+    )
+}
+
+/// Keep the side pick available when coincident open offset rails define
+/// alternative paths.
+#[allow(clippy::too_many_arguments)]
+pub fn try_polyline_ribbon_with_pick<E: From<GeometryError>>(
+    source: &Polyline3,
+    distance: Real,
+    both_sides: bool,
+    normal: UnitVector3,
+    tolerance: Tolerance,
+    corner: impl Into<RibbonCornerStyle>,
+    trim: bool,
+    side_point: Option<Point3>,
+    ruled: &mut impl FnMut(&NurbsCurve, &NurbsCurve) -> Result<NurbsSurface, E>,
+) -> Result<Vec<Brep>, E> {
     let corner = corner.into();
     if !distance.is_finite() || distance == 0. {
         return Err(GeometryError::InvalidCurveOffsetDistance.into());
@@ -66,9 +106,63 @@ pub fn try_polyline_ribbon_with_ruled<E: From<GeometryError>>(
         .into());
     }
     let mut patches = Vec::new();
+    let mut trimmed = Vec::new();
+    let mut short_corner = None;
+    let mut crossed_open = None;
     for (side, d) in [distance, -distance].into_iter().take(sides).enumerate() {
-        let layout = polyline_offset_layout(source, d, normal, tolerance, corner.layout_style())?;
-        let omit_seam_fans = corner == RibbonCornerStyle::Sharp
+        let layout = polyline_offset_corner_layout(
+            source,
+            d,
+            normal,
+            tolerance,
+            corner.layout_style(),
+            trim,
+        )?;
+        if trim
+            && source.segment_count() == 2
+            && !source.is_closed()
+            && corner == RibbonCornerStyle::Sharp
+            && let Some(brep) =
+                open::short_corner(source, &layout, d, both_sides, side == 0, tolerance, ruled)?
+        {
+            if !both_sides {
+                return Ok(vec![brep]);
+            }
+            short_corner = Some((side, brep));
+            continue;
+        }
+        if trim
+            && !source.is_closed()
+            && let Some(walk) = {
+                let side = match (both_sides, side) {
+                    (false, _) => open::WalkSide::OneSided,
+                    (true, 0) => open::WalkSide::InsideFirst,
+                    (true, _) => open::WalkSide::OutsideFirst,
+                };
+                open::build(
+                    source, &layout, d, corner, side, side_point, tolerance, ruled,
+                )?
+            }
+        {
+            match walk {
+                open::TrimmedWalk::Sewn(brep) => return Ok(vec![brep]),
+                open::TrimmedWalk::AcrossSource(inside) => {
+                    crossed_open = Some((side, inside));
+                    continue;
+                }
+            }
+        }
+        if trim
+            && corner == RibbonCornerStyle::Sharp
+            && source.is_closed()
+            && let Some(brep) = global::build(source, &layout, d, tolerance, ruled)?
+        {
+            trimmed.push(brep);
+            continue;
+        }
+        layout.validate_segments(source)?;
+        let omit_seam_fans = trim
+            && corner == RibbonCornerStyle::Sharp
             && source.is_closed()
             && layout.outside_corners[1]
             && layout.outside_corners[layout.corners.len() - 1];
@@ -111,14 +205,11 @@ pub fn try_polyline_ribbon_with_ruled<E: From<GeometryError>>(
             } else {
                 SegmentClock::Original
             };
-            let fractions = correspondence::fractions(
-                segment,
-                [start, end],
-                inside,
-                clipped,
-                clock,
-                tolerance,
-            )?;
+            let fractions = if trim {
+                correspondence::fractions(segment, [start, end], inside, clipped, clock, tolerance)?
+            } else {
+                [0.0, 1.0]
+            };
             if fractions[0] >= fractions[1] {
                 return Err(GeometryError::Degenerate {
                     context: "overlapping inner ribbon corners",
@@ -197,14 +288,23 @@ pub fn try_polyline_ribbon_with_ruled<E: From<GeometryError>>(
                 )?);
             }
             let (start, end) = layout.corners[next];
-            if start == end || corner == RibbonCornerStyle::None {
+            if start == end
+                || corner == RibbonCornerStyle::None
+                || (!trim && layout.inside_corners[next])
+            {
                 continue;
             }
             let center = source.vertices()[next];
             let offset = match corner {
                 RibbonCornerStyle::Round => {
-                    polyline_offset_corner_arc(center, start, end, layout.normal, tolerance)?
-                        .to_nurbs()?
+                    let arc =
+                        polyline_offset_corner_arc(center, start, end, layout.normal, tolerance)?;
+                    // Round fans use one rational span through a 120-degree turn.
+                    if arc.sweep_radians() <= std::f64::consts::TAU / 3. {
+                        arc.to_nurbs_with_span_count(1)?
+                    } else {
+                        arc.to_nurbs()?
+                    }
                 }
                 RibbonCornerStyle::Smooth => smooth_corner(
                     start,
@@ -217,6 +317,14 @@ pub fn try_polyline_ribbon_with_ruled<E: From<GeometryError>>(
                 }
                 _ => unreachable!("sharp offset layouts have no corner gaps"),
             };
+            let controls = offset
+                .control_points()
+                .iter()
+                .map(|control| control.point())
+                .collect::<Vec<_>>();
+            let span = crate::nurbs::control_polygon_length(&controls)?;
+            let station = *domain.end();
+            let offset = offset.try_reparameterized(station..=station + span)?;
             // Keep the offset's rational clock across the fan. A unit-weight
             // constant row would change every interior radial isocurve.
             let pole = constant_with_basis(center, &offset)?;
@@ -235,7 +343,41 @@ pub fn try_polyline_ribbon_with_ruled<E: From<GeometryError>>(
             )?);
         }
     }
-    Ok(assembly::sew(patches, tolerance)?)
+    if !trim {
+        return Ok(vec![assembly::sew_untrimmed(patches, tolerance)?]);
+    }
+    if let Some((side, mut inside)) = crossed_open {
+        if side == 0 {
+            inside.append(&mut patches);
+            patches = inside;
+        } else {
+            patches.append(&mut inside);
+        }
+        return Ok(assembly::sew(patches, tolerance)?);
+    }
+    if let Some((side, inside)) = short_corner {
+        let mut sides = assembly::sew(patches, tolerance)?;
+        sides.insert(side, inside);
+        return Ok(vec![assembly::sew_source_rails(&sides, tolerance)?]);
+    }
+    if trimmed.is_empty() {
+        return Ok(assembly::sew(patches, tolerance)?);
+    }
+    if !patches.is_empty() {
+        trimmed.extend(assembly::sew(patches, tolerance)?);
+    }
+    if trimmed.len() == 1 {
+        return Ok(trimmed);
+    }
+    let joined = join_breps(
+        &trimmed.iter().collect::<Vec<_>>(),
+        tolerance.absolute(),
+        tolerance,
+    )?;
+    Ok(vec![Brep::try_combine(
+        joined.into_iter().map(|part| part.brep).collect(),
+        tolerance,
+    )?])
 }
 
 fn constant_with_basis(point: Point3, basis: &NurbsCurve) -> Result<NurbsCurve, GeometryError> {

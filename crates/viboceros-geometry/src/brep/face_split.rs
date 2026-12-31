@@ -66,6 +66,78 @@ impl Brep {
         )
     }
 
+    /// Partition the authored boundaries of extended sweep surfaces. All
+    /// such cuts share the same budget, and edge subdivisions propagate to
+    /// adjacent faces through the usual knot-line partitioner. U is distance
+    /// on these straight extrusion surfaces. Keep a valid unsplit face if
+    /// its trim incidences cannot be resolved at model tolerance.
+    pub(crate) fn partition_sweep_extensions(self, tolerance: Tolerance) -> Self {
+        self.partition_sweep_faces(false, tolerance)
+    }
+
+    /// Retain profile creases on sewn, trimmed miter supports. Splitting after
+    /// sewing propagates each subdivision through the shared miter edge.
+    pub(crate) fn partition_sweep_miter_faces(self, tolerance: Tolerance) -> Self {
+        self.partition_sweep_faces(true, tolerance)
+    }
+
+    fn partition_sweep_faces(mut self, section_creases: bool, tolerance: Tolerance) -> Self {
+        let mut budget = Budget(MAX_WORK);
+        let mut index = 0;
+        while let Some(face) = self.faces.get(index) {
+            let surface = &face.surface;
+            let domain = surface.domain_u();
+            let split = |direction, cut, budget: &mut Budget| {
+                let snap_limit = if direction == SurfaceKnotDirection::U {
+                    tolerance.absolute() * 0.125
+                } else {
+                    0.
+                };
+                let exact = self.partition_face_with_budget(
+                    index, direction, cut, tolerance, budget, snap_limit,
+                );
+                if direction == SurfaceKnotDirection::V && exact.is_err() {
+                    return self
+                        .partition_face_with_budget(
+                            index,
+                            direction,
+                            cut,
+                            tolerance,
+                            budget,
+                            tolerance.absolute() * 0.125,
+                        )
+                        .ok()
+                        .flatten();
+                }
+                exact.ok().flatten()
+            };
+            let mut partition = surface
+                .knots_u()
+                .chunk_by(|a, b| a == b)
+                .filter(|knots| {
+                    knots.len() == surface.degree_u()
+                        && domain.start() < &knots[0]
+                        && &knots[0] < domain.end()
+                })
+                .find_map(|knots| split(SurfaceKnotDirection::U, knots[0], &mut budget));
+            if partition.is_none()
+                && section_creases
+                && charge_kink_search(surface, &mut budget).is_ok()
+                && let Ok([_, cuts]) = surface.sampled_kink_parameters(tolerance.angular())
+            {
+                partition = cuts
+                    .into_iter()
+                    .find_map(|cut| split(SurfaceKnotDirection::V, cut, &mut budget));
+            }
+            if let Some(next) = partition {
+                self = next;
+            } else {
+                index += 1;
+            }
+        }
+        self
+    }
+
     /// Splits qualifying fully-multiple surface knots without rebuilding
     /// unrelated faces or discarding existing boundary topology. The angular
     /// candidates use [`NurbsSurface::sampled_kink_parameters`], not a continuous
@@ -130,6 +202,18 @@ impl Brep {
         tolerance: Tolerance,
         budget: &mut Budget,
     ) -> Result<Option<Self>, GeometryError> {
+        self.partition_face_with_budget(face, direction, parameter, tolerance, budget, 0.)
+    }
+
+    fn partition_face_with_budget(
+        &self,
+        face: usize,
+        direction: SurfaceKnotDirection,
+        parameter: Real,
+        tolerance: Tolerance,
+        budget: &mut Budget,
+        sweep_snap_limit: Real,
+    ) -> Result<Option<Self>, GeometryError> {
         let axis = match direction {
             SurfaceKnotDirection::U => 0,
             SurfaceKnotDirection::V => 1,
@@ -171,9 +255,29 @@ impl Brep {
             }
         }
         let patches = surface::split(&source.surface, axis, parameter, budget)?;
-        let splits = curves::crossings(self, face, axis, parameter, tolerance, budget)?;
+        let splits = curves::crossings(
+            self,
+            face,
+            axis,
+            parameter,
+            tolerance,
+            budget,
+            sweep_snap_limit,
+        )?;
         let mut result = self.try_split_edges_at_parameters(&splits, tolerance)?;
-        curves::certify(self, &mut result, &splits, face, axis, parameter, budget)?;
+        if sweep_snap_limit > 0. {
+            // An extension's U coordinate is physical distance. For a
+            // section crease in V, certify the adjusted trims in model space.
+            curves::snap_sweep_trim_ends(
+                &mut result.faces[face],
+                axis,
+                parameter,
+                sweep_snap_limit,
+                (axis == 1).then_some((result.edges.as_slice(), tolerance, &mut *budget)),
+            )?;
+        } else {
+            curves::certify(self, &mut result, &splits, face, axis, parameter, budget)?;
+        }
         singular::split(&mut result.faces[face], axis, parameter, budget)?;
         let Some(partitions) = rings::partition(
             &mut result,

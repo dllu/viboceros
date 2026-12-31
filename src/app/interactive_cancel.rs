@@ -60,6 +60,22 @@ impl VibocerosApp {
         self.block_session = None;
         self.blend_surface_prompt = None;
         self.fillet_surface_prompt = None;
+        if self.curve_connect_session.take().is_some() {
+            self.document.clear_selection();
+            if announce {
+                self.push_log("Cancelled Connect".into());
+            }
+        }
+        self.cancel_curve_extend(announce);
+        self.cancel_curve_seam(announce);
+        self.cancel_surface_seam(announce);
+        if self.curve_match_session.take().is_some() {
+            self.document.clear_selection();
+            if announce {
+                self.command_input.clear();
+                self.push_log("Cancelled Match".into());
+            }
+        }
         if self.curve_chamfer_session.take().is_some() {
             self.document.clear_selection();
         }

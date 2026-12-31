@@ -77,6 +77,7 @@ pub mod subdivide;
 mod surface_edge_reference;
 pub mod surface_flow;
 pub mod surface_reference;
+pub mod surface_seam;
 pub mod to_subd;
 mod torus;
 pub mod torus_input;
@@ -185,7 +186,7 @@ mod curve_connections;
 mod curve_segments;
 mod extension_backend;
 mod surface_segments;
-pub use curve_segments::directed as prepare_directed_subcurve;
+pub use curve_segments::{directed as prepare_directed_subcurve, seam as prepare_curve_seam};
 mod extrude_curve;
 pub mod extrude_surface;
 pub mod extrude_surface_apex;
@@ -194,6 +195,8 @@ pub mod extrude_surface_tapered;
 pub mod extrude_tapered;
 mod knot_refinement;
 pub mod shell;
+mod surface_boundary_cut;
+mod tapered_boundary;
 use extrude_apex::ExtrudeCurveToPointCommand;
 mod planar_surface;
 pub mod plane_surface;
@@ -210,7 +213,7 @@ pub mod insert_edit_point;
 pub mod insert_kink;
 pub mod insert_knot;
 mod mark_foci;
-mod match_curve;
+pub mod match_curve;
 pub mod modify_radius;
 pub mod picking;
 pub mod reduce_polyline;
@@ -371,7 +374,8 @@ use measurements::{
     VolumeCommand,
 };
 pub use measurements::{
-    EvaluateUvOptions, EvaluateUvResult, evaluate_surface_uv, evaluate_surface_uv_on_face,
+    EvaluatePointOptions, EvaluateUvOptions, EvaluateUvResult, evaluate_surface_uv,
+    evaluate_surface_uv_on_face,
 };
 pub use measurements::{distance_display_units, length_edge_kind, measure_length_targets};
 mod grouping;
@@ -443,7 +447,7 @@ pub mod blend_edge;
 mod cap;
 pub mod chamfer;
 pub mod chamfer_edge;
-mod connect;
+pub mod connect;
 mod curve_pair_edit;
 mod edge_blend_input;
 mod extract_surface;
@@ -451,7 +455,10 @@ pub mod fillet;
 pub mod fillet_corners;
 mod fillet_edge;
 use fillet_edge::FilletEdgeCommand;
-pub use fillet_edge::{EdgeBlendSelection, FilletCorner, FilletEdgeSelection, FilletOptions};
+pub use fillet_edge::{
+    EdgeBlendKind, EdgeBlendPlan, EdgeBlendSelection, EdgeBlendSizes, FilletCorner, FilletEdgeSelection,
+    FilletOptions, edge_blend_face_edges,
+};
 pub mod direction;
 use direction::DirectionCommand;
 #[cfg(test)]
@@ -484,6 +491,8 @@ pub use untrim_holes::{
 pub mod coplanar_faces;
 pub mod cull_degenerate;
 mod curve_edit;
+pub mod curve_extend;
+use curve_extend::{Join as ExtendCurveJoin, Style as ExtendCurveStyle};
 pub mod divide_creases;
 pub mod geometry_check;
 pub mod merge_coplanar_face;
@@ -534,7 +543,8 @@ mod visibility_selection;
 pub use point_matrix::{PointGridOptions, point_grid_vertical_frame};
 pub mod rail_revolve;
 pub mod sweep;
-mod sweep_two_rails;
+mod sweep_rail;
+pub mod sweep_two_rails;
 #[cfg(test)]
 use curve_domain::{CURVE_SEAM_USAGE, REPARAMETERIZE_USAGE, SUBCURVE_USAGE};
 use curve_domain::{CurveSeamCommand, ReparameterizeCommand, SubcurveCommand};
@@ -552,7 +562,7 @@ use viboceros_geometry::{
     CatenaryConstruction, CatenaryCurve, CatenaryOutput, Circle3, CircularArc3,
     ControlPointCurveClosure, Curve3, CurveBrepIntersectionEvent, CurveClosure,
     CurveCurveIntersectionEvent, CurveExtensionBoundary as GeometryCurveExtensionBoundary,
-    CurveExtensionSide, CurveExtensionStyle as GeometryCurveExtensionStyle, CurveJoinOptions,
+    CurveExtensionSide, CurveJoinOptions,
     CurveKnotSpacing, CurveOffsetCornerStyle, CurveRef, CurveSample, CurveSurfaceIntersectionEvent,
     CurveThroughConstruction, CurveTweenMatchMethod, DEFAULT_CATENARY_POINT_COUNT, Frame3,
     GeometryError, LineSegment, MAX_CATENARY_POINT_COUNT, MAX_CURVE_DIVISION_POINTS,
@@ -908,6 +918,10 @@ pub trait Command: Send + Sync {
         true
     }
 
+    fn records_history_for(&self, _arguments: &[&str]) -> bool {
+        self.records_history()
+    }
+
     /// Replay behavior for both full invocations and incremental prompt steps.
     fn history_policy(&self) -> CommandHistoryPolicy {
         CommandHistoryPolicy::Ordinary
@@ -1074,9 +1088,11 @@ pub struct CommandRegistry {
     ribbon_options: std::sync::Arc<remembered::Remembered<ribbon::Options>>,
     merge_surface_options: std::sync::Arc<remembered::Remembered<merge_surfaces::Options>>,
     match_surface_options: std::sync::Arc<remembered::Remembered<match_surface::Options>>,
+    evaluate_point_options: std::sync::Arc<remembered::Remembered<EvaluatePointOptions>>,
     shell_options: std::sync::Arc<remembered::Remembered<shell::ShellOptions>>,
     fillet_preferences: std::sync::Arc<remembered::Remembered<fillet::Preferences>>,
     chamfer_preferences: std::sync::Arc<remembered::Remembered<chamfer::Preferences>>,
+    connect_options: std::sync::Arc<remembered::Remembered<connect::Options>>,
     commands: Vec<Box<dyn Command>>,
     lookup: BTreeMap<String, usize>,
     copy_preferences: copy_options::CopyPreferences,
@@ -1942,7 +1958,7 @@ impl CommandRegistry {
             .register(AngleCommand)
             .expect("unique built-in command");
         registry
-            .register(EvaluatePointCommand)
+            .register(EvaluatePointCommand(registry.evaluate_point_options.clone()))
             .expect("unique built-in command");
         registry
             .register(DomainCommand)
@@ -2028,7 +2044,7 @@ impl CommandRegistry {
             .register(ChamferCommand(registry.chamfer_preferences.clone()))
             .expect("unique built-in command");
         registry
-            .register(ConnectCommand)
+            .register(ConnectCommand(registry.connect_options.clone()))
             .expect("unique built-in command");
         registry
             .register(blend_curve::BlendCurveCommand::default())
@@ -2087,7 +2103,7 @@ impl CommandRegistry {
             .register(CurveSeamCommand)
             .expect("unique built-in command");
         registry
-            .register(SurfaceSeamCommand)
+            .register(surface_seam::SurfaceSeamCommand)
             .expect("unique built-in command");
         registry
             .register(ReparameterizeCommand)
@@ -2730,12 +2746,13 @@ impl CommandRegistry {
                 "finish BlockEdit before opening or saving a file",
             ));
         }
-        if group.is_some() && !command.records_history() {
+        let arguments = command.parse_arguments(tokens.next().unwrap_or(""))?;
+        let records_history = command.records_history_for(&arguments);
+        if group.is_some() && !records_history {
             return Err(CommandError::Usage(
                 "history groups require an editing command",
             ));
         }
-        let arguments = command.parse_arguments(tokens.next().unwrap_or(""))?;
         let (arguments, copy) = if let Some(default) = command.copy_option_default() {
             copy_options::arguments(
                 &arguments,
@@ -2764,7 +2781,7 @@ impl CommandRegistry {
             }
         };
         let mut single_group = if group.is_none()
-            && command.records_history()
+            && records_history
             && command.history_policy() != CommandHistoryPolicy::Ordinary
         {
             Some(document.begin_history_group(command.name())?)
@@ -2788,7 +2805,7 @@ impl CommandRegistry {
                     Err(error)
                 }
             }
-        } else if command.records_history() {
+        } else if records_history {
             run_command_transaction_with_policy(document, command.name(), run, |error| {
                 command.commits_on_error(error)
             })
@@ -2966,6 +2983,12 @@ impl CommandRegistry {
     pub fn match_surface_options(&self) -> match_surface::Options {
         self.match_surface_options.get()
     }
+    pub fn evaluate_point_options(&self) -> EvaluatePointOptions {
+        self.evaluate_point_options.get()
+    }
+    pub fn remember_evaluate_point_options(&self, options: EvaluatePointOptions) {
+        self.evaluate_point_options.set(options);
+    }
     pub fn remember_match_surface_options(&self, value: match_surface::Options) {
         self.match_surface_options.set(value);
     }
@@ -3000,6 +3023,12 @@ impl CommandRegistry {
     }
     pub fn chamfer_preferences(&self) -> chamfer::Preferences {
         self.chamfer_preferences.get()
+    }
+    pub fn connect_options(&self) -> connect::Options {
+        self.connect_options.get()
+    }
+    pub fn remember_connect_options(&self, options: connect::Options) {
+        self.connect_options.set(options);
     }
     pub fn remember_chamfer_preferences(
         &self,
@@ -7849,6 +7878,9 @@ impl Command for DuplicateEdgeCommand {
                         .map(Geometry::Line)
                         .collect(),
                     Geometry::Point(_)
+                    | Geometry::TextDot(_)
+                    | Geometry::Text(_)
+                    | Geometry::Leader(_)
                     | Geometry::PointCloud(_)
                     | Geometry::Line(_)
                     | Geometry::Circle(_)
@@ -8083,7 +8115,10 @@ impl Command for DuplicateMeshEdgeCommand {
                 | Geometry::NurbsSurface(_)
                 | Geometry::BlockInstance(_)
                 | Geometry::Brep(_)
-                | Geometry::SubD(_) => Err(CommandError::UnsupportedDuplicateMeshEdgeGeometry),
+                | Geometry::SubD(_)
+                | Geometry::TextDot(_)
+                | Geometry::Text(_)
+                | Geometry::Leader(_) => Err(CommandError::UnsupportedDuplicateMeshEdgeGeometry),
             })
             .collect::<Result<Vec<_>, _>>()?;
         if meshes.is_empty() {
@@ -8501,7 +8536,10 @@ impl Command for ExtractWireframeCommand {
                 | Geometry::Ellipse(_)
                 | Geometry::Polyline(_)
                 | Geometry::NurbsCurve(_)
-                | Geometry::PolyCurve(_) => {
+                | Geometry::PolyCurve(_)
+                | Geometry::TextDot(_)
+                | Geometry::Text(_)
+                | Geometry::Leader(_) => {
                     return Err(CommandError::UnsupportedExtractWireframeGeometry);
                 }
             };
@@ -8604,126 +8642,6 @@ fn parse_yes_no(value: &str) -> Option<bool> {
     }
 }
 
-const SURFACE_SEAM_USAGE: &str =
-    "SrfSeam point [Direction=U|V|Both] | SrfSeam Parameter=u[,v] [Direction=U|V|Both]";
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum SurfaceSeamLocation {
-    Point(Point3),
-    Parameter(KnotLocation),
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct SurfaceSeamOptions {
-    location: SurfaceSeamLocation,
-    direction: Option<SurfaceKnotDirection>,
-}
-
-struct SurfaceSeamCommand;
-
-impl Command for SurfaceSeamCommand {
-    fn name(&self) -> &'static str {
-        "SrfSeam"
-    }
-
-    fn run(&self, document: &mut Document, arguments: &[&str]) -> Result<String, CommandError> {
-        let options = parse_surface_seam_options(arguments)?;
-        let mut candidates = document
-            .selected_objects()
-            .filter_map(|object| match object.geometry() {
-                Geometry::NurbsSurface(surface) => Some((object.id(), surface.clone())),
-                _ => None,
-            })
-            .collect::<Vec<_>>();
-        if candidates.len() != 1 {
-            return Err(CommandError::SurfaceSeamRequiresOneSurface {
-                actual: candidates.len(),
-            });
-        }
-        let (id, surface) = candidates
-            .pop()
-            .expect("one NURBS surface candidate was required");
-        let direction = if let Some(direction) = options.direction {
-            direction
-        } else {
-            match (surface.is_closed_u()?, surface.is_closed_v()?) {
-                (true, _) => SurfaceKnotDirection::U,
-                (false, true) => SurfaceKnotDirection::V,
-                (false, false) => return Err(CommandError::SurfaceSeamHasNoClosedDirection),
-            }
-        };
-        let (u, v) = match options.location {
-            SurfaceSeamLocation::Point(point) => {
-                surface.closest_parameters(point, document.tolerance())?
-            }
-            SurfaceSeamLocation::Parameter(KnotLocation::Surface { u, v }) => (u, v),
-            SurfaceSeamLocation::Parameter(KnotLocation::Scalar(parameter)) => match direction {
-                SurfaceKnotDirection::U => (parameter, Real::NAN),
-                SurfaceKnotDirection::V => (Real::NAN, parameter),
-                SurfaceKnotDirection::Both => {
-                    return Err(CommandError::SurfaceSeamBothDirectionsRequireUv);
-                }
-            },
-        };
-        let relocated = knot_refinement::surface_seam(&surface, direction, u, v)?;
-        document.replace_object_geometries([(id, Geometry::NurbsSurface(relocated))])?;
-        let description = match direction {
-            SurfaceKnotDirection::U => format!("U at parameter {u}"),
-            SurfaceKnotDirection::V => format!("V at parameter {v}"),
-            SurfaceKnotDirection::Both => format!("U at {u} and V at {v}"),
-        };
-        Ok(format!(
-            "Set the selected NURBS surface seam in {description}"
-        ))
-    }
-}
-
-fn parse_surface_seam_options(arguments: &[&str]) -> Result<SurfaceSeamOptions, CommandError> {
-    let Some(first) = arguments.first() else {
-        return Err(CommandError::Usage(SURFACE_SEAM_USAGE));
-    };
-    let first_name = first.split_once('=').map_or(*first, |(name, _)| name);
-    let (location, mut index) = if option_name_eq(first_name, "Parameter") {
-        let (name, value, consumed) = orient_option(arguments, 0, SURFACE_SEAM_USAGE)?;
-        if !option_name_eq(name, "Parameter") {
-            return Err(CommandError::Usage(SURFACE_SEAM_USAGE));
-        }
-        (
-            SurfaceSeamLocation::Parameter(parse_knot_location(value, SURFACE_SEAM_USAGE)?),
-            consumed,
-        )
-    } else {
-        let (point, consumed) = parse_point(arguments).map_err(|error| match error {
-            CommandError::Usage(_) => CommandError::Usage(SURFACE_SEAM_USAGE),
-            error => error,
-        })?;
-        (SurfaceSeamLocation::Point(point), consumed)
-    };
-
-    let mut direction = None;
-    while index < arguments.len() {
-        let (name, value, consumed) = orient_option(arguments, index, SURFACE_SEAM_USAGE)?;
-        if !option_name_eq(name, "Direction") || direction.is_some() {
-            return Err(CommandError::Usage(SURFACE_SEAM_USAGE));
-        }
-        let value = value.trim_start_matches(['_', '-']);
-        direction = Some(if value.eq_ignore_ascii_case("U") {
-            SurfaceKnotDirection::U
-        } else if value.eq_ignore_ascii_case("V") {
-            SurfaceKnotDirection::V
-        } else if value.eq_ignore_ascii_case("Both") {
-            SurfaceKnotDirection::Both
-        } else {
-            return Err(CommandError::Usage(SURFACE_SEAM_USAGE));
-        });
-        index += consumed;
-    }
-    Ok(SurfaceSeamOptions {
-        location,
-        direction,
-    })
-}
-
 const EXTEND_CURVE_USAGE: &str = "Extend point [Type=Natural|Arc|Line|Smooth] [Join=Merge|Yes|No] | Extend Length=value [Side=Start|End|Both] [Type=Natural|Arc|Line|Smooth] [Join=Merge|Yes|No] | Extend Domain=start,end [Type=Natural] [Join=Merge]";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -8736,26 +8654,15 @@ enum ExtendCurveTarget {
     Domain([Real; 2]),
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum ExtendCurveStyle {
-    Natural,
-    Arc,
-    Line,
-    Smooth,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum ExtendCurveJoin {
-    Merge,
-    Yes,
-    No,
-}
-
 struct ExtendCurveCommand;
 
 impl Command for ExtendCurveCommand {
     fn name(&self) -> &'static str {
         "Extend"
+    }
+
+    fn aliases(&self) -> &'static [&'static str] {
+        &["ExtendDynamic"]
     }
 
     fn run(&self, document: &mut Document, arguments: &[&str]) -> Result<String, CommandError> {
@@ -8764,20 +8671,9 @@ impl Command for ExtendCurveCommand {
             let candidates = document
                 .selected_objects()
                 .filter_map(|object| {
-                    let boundary = match object.geometry() {
-                        Geometry::NurbsSurface(surface) => {
-                            Some(GeometryCurveExtensionBoundary::Surface(surface.clone()))
-                        }
-                        Geometry::Brep(brep) => {
-                            Some(GeometryCurveExtensionBoundary::Brep(brep.clone()))
-                        }
-                        geometry => match geometry.nurbs_curve_representation() {
-                            Ok(Some(curve)) => Some(GeometryCurveExtensionBoundary::Curve(curve)),
-                            Ok(None) => None,
-                            Err(error) => return Some(Err(error)),
-                        },
-                    };
-                    boundary.map(|boundary| Ok((object.id(), boundary)))
+                    curve_extend::boundary_geometry(object.geometry())
+                        .transpose()
+                        .map(|boundary| boundary.map(|boundary| (object.id(), boundary)))
                 })
                 .collect::<Result<Vec<_>, GeometryError>>()?;
             return extend_curve_to_selected_boundaries(document, candidates, point, style, join);
@@ -8804,32 +8700,7 @@ impl Command for ExtendCurveCommand {
             let ExtendCurveTarget::Length { length, side } = target else {
                 return Err(CommandError::Usage(EXTEND_CURVE_USAGE));
             };
-            let extensions = match style {
-                ExtendCurveStyle::Natural => extension_backend::curve_pieces(
-                    &curve,
-                    side,
-                    length,
-                    document.tolerance(),
-                    true,
-                )?,
-                ExtendCurveStyle::Smooth => extension_backend::curve_pieces(
-                    &curve,
-                    side,
-                    length,
-                    document.tolerance(),
-                    false,
-                )?,
-                ExtendCurveStyle::Arc => curve.try_separate_circular_extensions_by_length(
-                    side,
-                    length,
-                    document.tolerance(),
-                )?,
-                ExtendCurveStyle::Line => curve.try_separate_linear_extensions_by_length(
-                    side,
-                    length,
-                    document.tolerance(),
-                )?,
-            };
+            let extensions = curve_extend::length_pieces(&curve, side, length, style, document.tolerance())?;
             let extension_count = extensions.len();
             let attributes = document
                 .object(id)
@@ -8854,97 +8725,16 @@ impl Command for ExtendCurveCommand {
                 if extension_count == 1 { "" } else { "s" },
             ));
         }
-        let (curve, description) = match (target, style, join) {
-            (ExtendCurveTarget::Length { length, side }, ExtendCurveStyle::Natural, join) => (
-                match join {
-                    ExtendCurveJoin::Merge => extension_backend::curve_length(
-                        &curve,
-                        side,
-                        length,
-                        document.tolerance(),
-                        true,
-                        false,
-                    )?,
-                    ExtendCurveJoin::Yes => extension_backend::curve_length(
-                        &curve,
-                        side,
-                        length,
-                        document.tolerance(),
-                        true,
-                        true,
-                    )?,
-                    ExtendCurveJoin::No => {
-                        unreachable!("Join=No returns before source replacement")
-                    }
-                },
+        let (curve, description) = match target {
+            ExtendCurveTarget::Length { length, side } => (
+                curve_extend::length_result(&curve, side, length, curve_extend::Options { style, join }, document.tolerance())?,
                 format!("{side:?} by length {length}"),
             ),
-            (ExtendCurveTarget::Length { length, side }, ExtendCurveStyle::Smooth, join) => (
-                match join {
-                    ExtendCurveJoin::Merge => extension_backend::curve_length(
-                        &curve,
-                        side,
-                        length,
-                        document.tolerance(),
-                        false,
-                        false,
-                    )?,
-                    ExtendCurveJoin::Yes => extension_backend::curve_length(
-                        &curve,
-                        side,
-                        length,
-                        document.tolerance(),
-                        false,
-                        true,
-                    )?,
-                    ExtendCurveJoin::No => {
-                        unreachable!("Join=No returns before source replacement")
-                    }
-                },
-                format!("{side:?} by length {length}"),
-            ),
-            (ExtendCurveTarget::Length { length, side }, ExtendCurveStyle::Arc, join) => (
-                match join {
-                    ExtendCurveJoin::Merge => {
-                        curve.try_merged_circularly_by_length(side, length, document.tolerance())?
-                    }
-                    ExtendCurveJoin::Yes => {
-                        curve.try_joined_circularly_by_length(side, length, document.tolerance())?
-                    }
-                    ExtendCurveJoin::No => {
-                        unreachable!("Join=No returns before source replacement")
-                    }
-                },
-                format!("{side:?} by length {length}"),
-            ),
-            (ExtendCurveTarget::Length { length, side }, ExtendCurveStyle::Line, join) => (
-                match join {
-                    ExtendCurveJoin::Merge => {
-                        curve.try_merged_linearly_by_length(side, length, document.tolerance())?
-                    }
-                    ExtendCurveJoin::Yes => {
-                        curve.try_joined_linearly_by_length(side, length, document.tolerance())?
-                    }
-                    ExtendCurveJoin::No => {
-                        unreachable!("Join=No returns before source replacement")
-                    }
-                },
-                format!("{side:?} by length {length}"),
-            ),
-            (ExtendCurveTarget::Domain([start, end]), ExtendCurveStyle::Natural, _) => (
+            ExtendCurveTarget::Domain([start, end]) => (
                 extension_backend::curve_domain(&curve, start..=end)?,
                 format!("to include domain {start}..{end}"),
             ),
-            (
-                ExtendCurveTarget::Domain(_),
-                ExtendCurveStyle::Arc | ExtendCurveStyle::Line | ExtendCurveStyle::Smooth,
-                _,
-            ) => {
-                return Err(CommandError::Usage(EXTEND_CURVE_USAGE));
-            }
-            (ExtendCurveTarget::Boundary(_), _, _) => {
-                unreachable!("boundary extension returns before length/domain dispatch")
-            }
+            ExtendCurveTarget::Boundary(_) => unreachable!("boundary extension returns before length/domain dispatch"),
         };
         document.replace_object_geometries([(id, Geometry::NurbsCurve(curve))])?;
         document.clear_selection();
@@ -9011,17 +8801,11 @@ fn extend_curve_to_selected_boundaries(
         .into_iter()
         .map(|(_, boundary)| boundary)
         .collect::<Vec<_>>();
-    let geometry_style = match style {
-        ExtendCurveStyle::Natural => GeometryCurveExtensionStyle::Natural,
-        ExtendCurveStyle::Arc => GeometryCurveExtensionStyle::Arc,
-        ExtendCurveStyle::Line => GeometryCurveExtensionStyle::Line,
-        ExtendCurveStyle::Smooth => GeometryCurveExtensionStyle::Smooth,
-    };
     if join == ExtendCurveJoin::No {
         let extensions = extension_backend::curve_boundary_pieces(
             &source,
             side,
-            geometry_style,
+            style,
             &boundaries,
             document.tolerance(),
         )?;
@@ -9048,7 +8832,7 @@ fn extend_curve_to_selected_boundaries(
         ExtendCurveJoin::Merge => extension_backend::curve_boundary(
             &source,
             side,
-            geometry_style,
+            style,
             &boundaries,
             document.tolerance(),
             false,
@@ -9056,7 +8840,7 @@ fn extend_curve_to_selected_boundaries(
         ExtendCurveJoin::Yes => extension_backend::curve_boundary(
             &source,
             side,
-            geometry_style,
+            style,
             &boundaries,
             document.tolerance(),
             true,

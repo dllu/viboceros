@@ -10,6 +10,9 @@ impl VibocerosApp {
         point: Point3,
         snap: Option<viboceros_drafting::ObjectSnap>,
     ) -> bool {
+        if let Some(accepted) = self.accept_curve_extend_point(point) {
+            return accepted;
+        }
         if let Some(accepted) = self.accept_curve_chamfer_point(point) {
             return accepted;
         }
@@ -45,6 +48,9 @@ impl VibocerosApp {
             return self.select_uv_point(point);
         }
         if let Some(accepted) = self.accept_sweep_point(point) {
+            return accepted;
+        }
+        if let Some(accepted) = self.accept_sweep_two_rail_point(point) {
             return accepted;
         }
         if let Some(accepted) = self.accept_loft_point(point) {
@@ -220,6 +226,7 @@ impl VibocerosApp {
             }
             InteractiveCommand::LoftPoint
             | InteractiveCommand::SweepPoint
+            | InteractiveCommand::SweepTwoRailPoint
             | InteractiveCommand::RemapCPlane
             | InteractiveCommand::OrientPoints { .. }
             | InteractiveCommand::OrientCurveToEdge
@@ -313,7 +320,9 @@ impl VibocerosApp {
                 }
             }
             InteractiveCommand::Points => return self.apply_points_point(point),
-            InteractiveCommand::EvaluatePoint => return self.finish_evaluate_point(point, plane),
+            InteractiveCommand::EvaluatePoint { options, pending } => {
+                return pending.is_none() && self.accept_evaluate_point(point, plane, options);
+            }
             InteractiveCommand::EvaluateUv { options } => {
                 return self.apply_evaluate_uv(point, options);
             }
@@ -1244,17 +1253,6 @@ impl VibocerosApp {
                     direction.option_value(),
                     if ignore_trims { "Yes" } else { "No" },
                 ));
-            }
-            InteractiveCommand::CrvSeam => {
-                self.active_command = None;
-                self.execute_command(&format!("CrvSeam {}", format_model_point(point)));
-            }
-            InteractiveCommand::SrfSeam { direction } => {
-                self.active_command = None;
-                let direction = direction.map_or(String::new(), |direction| {
-                    format!(" Direction={}", direction.option_value())
-                });
-                self.execute_command(&format!("SrfSeam {}{direction}", format_model_point(point)));
             }
             InteractiveCommand::Extend { style, join } => {
                 self.active_command = None;

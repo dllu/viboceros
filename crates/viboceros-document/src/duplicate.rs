@@ -69,6 +69,9 @@ impl Geometry {
     pub(super) fn duplicate_family(&self) -> DuplicateGeometryFamily {
         match self {
             Self::Point(_) => DuplicateGeometryFamily::Point,
+            Self::TextDot(_) => DuplicateGeometryFamily::TextDot,
+            Self::Text(_) => DuplicateGeometryFamily::Text,
+            Self::Leader(_) => DuplicateGeometryFamily::Leader,
             Self::PointCloud(_) => DuplicateGeometryFamily::PointCloud,
             Self::Line(_) | Self::Polyline(_) => DuplicateGeometryFamily::PiecewiseLinear,
             Self::Circle(_) => DuplicateGeometryFamily::Circle,
@@ -108,6 +111,32 @@ impl Geometry {
                 });
             }
             Self::Point(point) => DuplicateGeometryKey::Point(point_key(*point)),
+            Self::TextDot(dot) => DuplicateGeometryKey::TextDot {
+                point: point_key(dot.point()),
+                text: dot.text().into(),
+                secondary: dot.secondary_text().into(),
+                style: dot.style().clone(),
+            },
+            Self::Text(text) => DuplicateGeometryKey::Text {
+                plane: [
+                    point_key(text.plane().origin()),
+                    vector_key(text.plane().x_axis()),
+                    vector_key(text.plane().y_axis()),
+                ],
+                rotation: real_key(text.layout().rotation),
+                width: text.layout().wrapping_width.map(real_key),
+                scale: real_key(text.layout().height_factor),
+                plain_text: text.text().into(),
+                rich_text: text.rich_text().into(),
+                style: text.style().archive().into(),
+            },
+            Self::Leader(leader) => DuplicateGeometryKey::Leader {
+                path: leader.path().vertices().iter().copied().map(point_key).collect(),
+                x_axis: vector_key(leader.plane().x_axis()),
+                y_axis: vector_key(leader.plane().y_axis()),
+                rich_text: leader.rich_text().into(),
+                style: leader.style().archive().into(),
+            },
             Self::PointCloud(cloud) => DuplicateGeometryKey::PointCloud(
                 cloud.points().iter().copied().map(point_key).collect(),
             ),
@@ -216,6 +245,9 @@ fn points_equal_with_fixed_zero_policy(left: Point3, right: Point3) -> bool {
 pub(super) enum DuplicateGeometryFamily {
     BlockInstance,
     Point,
+    TextDot,
+    Text,
+    Leader,
     PointCloud,
     PiecewiseLinear,
     Circle,
@@ -233,6 +265,28 @@ pub(super) enum DuplicateGeometryFamily {
 enum DuplicateGeometryKey {
     SubD(Vec<u8>),
     Point([u64; 3]),
+    TextDot {
+        point: [u64; 3],
+        text: String,
+        secondary: String,
+        style: viboceros_geometry::TextDotStyle,
+    },
+    Text {
+        plane: [[u64; 3]; 3],
+        rotation: u64,
+        width: Option<u64>,
+        scale: u64,
+        plain_text: String,
+        rich_text: String,
+        style: Vec<u8>,
+    },
+    Leader {
+        path: Vec<[u64; 3]>,
+        x_axis: [u64; 3],
+        y_axis: [u64; 3],
+        rich_text: String,
+        style: Vec<u8>,
+    },
     PointCloud(Vec<[u64; 3]>),
     PiecewiseLinear(Vec<[u64; 3]>),
     Circle {

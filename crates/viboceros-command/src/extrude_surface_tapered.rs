@@ -5,9 +5,14 @@ use crate::extrude_surface::{
     parse_face_extrusion_distance, surface_extrusion_targets,
 };
 use crate::extrude_tapered::{
-    TaperedExtrusionOptions, TaperedExtrusionSettings, retain_selected_inputs,
+    TaperedBoundaryOutcome, TaperedExtrusionOptions, TaperedExtrusionSettings,
+    retain_selected_inputs,
 };
-pub const USAGE: &str = "ExtrudeSrfTapered distance | base target [DraftAngle=degrees] [Solid=Yes|No] [Corners=Sharp|Round] [DeleteInput=Yes|No] [Direction=x,y,z] [FlipAngle] [Face=index|Faces=All|Faces=i,j|FaceRefs=id:index,...]";
+use crate::surface_reference::{BoundaryInput, BoundaryRef};
+
+pub const USAGE: &str = "ExtrudeSrfTapered distance | base target | ToBoundary=id[:face] [DraftAngle=degrees] [Solid=Yes|No] [Corners=Sharp|Round|Smooth] [DeleteInput=Yes|No] [Direction=x,y,z] [FlipAngle] [Face=index|Faces=All|Faces=i,j|FaceRefs=id:index,...]";
+const COMMAND_NAME: &str = "ExtrudeSrfTapered";
+
 pub(super) struct ExtrudeSurfaceTaperedCommand {
     pub(super) settings: std::sync::Arc<remembered::Remembered<TaperedExtrusionSettings>>,
 }
@@ -15,6 +20,7 @@ pub(super) struct ExtrudeSurfaceTaperedCommand {
 pub struct SurfaceTaperedInput {
     pub options: TaperedExtrusionOptions,
     pub faces: SurfaceFaces,
+    pub boundary: BoundaryInput,
 }
 impl SurfaceTaperedInput {
     pub fn parse(words: &[&str]) -> Result<Self, CommandError> {
@@ -27,34 +33,41 @@ impl SurfaceTaperedInput {
     ) -> Result<Self, CommandError> {
         let (mut face_words, mut common) = (Vec::new(), Vec::new());
         for word in words {
-            if word
+            let key = word
                 .trim_start_matches('_')
-                .split_once('=')
-                .is_some_and(|(key, _)| {
-                    ["Face", "Faces", "FaceRefs"]
-                        .iter()
-                        .any(|s| key.eq_ignore_ascii_case(s))
-                })
+                .split('=')
+                .next()
+                .unwrap_or_default();
+            if key.eq_ignore_ascii_case("SplitAtTangents") {
+                return Err(CommandError::Usage(USAGE));
+            }
+            if ["Face", "Faces", "FaceRefs"]
+                .iter()
+                .any(|s| key.eq_ignore_ascii_case(s))
             {
                 face_words.push(*word);
             } else {
                 common.push(*word);
             }
         }
-        let mut result = Self {
+        let (options, boundary) = TaperedExtrusionOptions::parse_command_options(&common, options)
+            .map_err(|error| match error {
+                CommandError::Usage(_) => CommandError::Usage(USAGE),
+                error => error,
+            })?;
+        Ok(Self {
             faces: SurfaceExtrusionInput::parse(&face_words)?.faces,
             options,
-        };
-        result.options.update(&common).map_err(|e| match e {
-            CommandError::Usage(_) => CommandError::Usage(USAGE),
-            e => e,
-        })?;
-        Ok(result)
+            boundary,
+        })
     }
 }
 impl Command for ExtrudeSurfaceTaperedCommand {
     fn name(&self) -> &'static str {
-        "ExtrudeSrfTapered"
+        COMMAND_NAME
+    }
+    fn commits_on_error(&self, error: &CommandError) -> bool {
+        matches!(error, CommandError::SurfaceExtrusionBoundaryRejected)
     }
     fn object_selection_prompt(
         &self,
@@ -89,7 +102,27 @@ impl Command for ExtrudeSurfaceTaperedCommand {
             .iter()
             .copied()
             .partition(|s| TaperedExtrusionOptions::recognizes(s));
-        let input = SurfaceTaperedInput::parse_with_options(&words, self.settings.get().options)?;
+        let settings = self.settings.get();
+        let input = SurfaceTaperedInput::parse_with_options(&words, settings.options)?;
+        match input.boundary {
+            BoundaryInput::None => {}
+            BoundaryInput::Select => return Err(CommandError::Usage("Select a boundary surface")),
+            BoundaryInput::Reference(reference) => {
+                if !positional.is_empty() {
+                    return Err(CommandError::Usage(USAGE));
+                }
+                let count = run_boundary(
+                    doc,
+                    &self.settings,
+                    &input.faces,
+                    input.options,
+                    reference,
+                    context.construction_plane,
+                )?
+                .cut_count()?;
+                return Ok(format!("Tapered {count} surface face(s) to the boundary"));
+            }
+        }
         let distance =
             parse_face_extrusion_distance(&positional, input.options.direction.is_some(), USAGE)?;
         let targets = surface_extrusion_targets(doc, &input.faces)?;
@@ -98,13 +131,22 @@ impl Command for ExtrudeSurfaceTaperedCommand {
         let mut products = Vec::with_capacity(count);
         for &(id, face) in &targets {
             let source = capture_source_face(doc, id, face)?;
-            products.push(Geometry::Brep(produce_surface(
+            let (brep, oblique) = produce_surface_with_obliquity(
                 &source,
                 distance,
                 input.options,
                 context.construction_plane,
                 tolerance,
-            )?));
+            )?;
+            if oblique && !input.options.solid {
+                products.extend(
+                    brep.into_edge_connected_components(tolerance)?
+                        .into_iter()
+                        .map(Geometry::Brep),
+                );
+            } else {
+                products.push(Geometry::Brep(brep));
+            }
         }
         let selection = doc.selected_object_ids().collect::<Vec<_>>();
         if !input.options.delete_input {
@@ -126,6 +168,65 @@ impl Command for ExtrudeSurfaceTaperedCommand {
         Ok(format!("Tapered {count} surface face(s)"))
     }
 }
+
+impl CommandRegistry {
+    /// Accept a cutter for the frozen source faces of an interactive taper.
+    pub fn execute_surface_tapered_boundary_pick(
+        &self,
+        doc: &mut Document,
+        faces: &SurfaceFaces,
+        options: TaperedExtrusionOptions,
+        reference: BoundaryRef,
+        plane: Frame3,
+    ) -> Result<TaperedBoundaryOutcome, CommandError> {
+        let result = run_command_transaction_with_policy(
+            doc,
+            COMMAND_NAME,
+            |doc| {
+                run_boundary(
+                    doc,
+                    &self.surface_tapered_settings,
+                    faces,
+                    options,
+                    reference,
+                    plane,
+                )
+            },
+            |error| matches!(error, CommandError::SurfaceExtrusionBoundaryRejected),
+        );
+        if !matches!(result, Ok(TaperedBoundaryOutcome::Fallback)) {
+            finish_command_selection(doc, COMMAND_NAME, &result);
+        }
+        result
+    }
+}
+
+fn run_boundary(
+    doc: &mut Document,
+    settings: &remembered::Remembered<TaperedExtrusionSettings>,
+    faces: &SurfaceFaces,
+    options: TaperedExtrusionOptions,
+    reference: BoundaryRef,
+    plane: Frame3,
+) -> Result<TaperedBoundaryOutcome, CommandError> {
+    let previous = settings.get();
+    let options = previous.boundary_options(options);
+    let outcome = crate::tapered_boundary::apply(
+        doc,
+        crate::tapered_boundary::Inputs::Faces(faces),
+        options,
+        reference,
+        plane,
+    )?;
+    if matches!(outcome, TaperedBoundaryOutcome::Cut(_)) {
+        settings.set(TaperedExtrusionSettings::after_success(
+            options,
+            previous.distance,
+        ));
+    }
+    Ok(outcome)
+}
+
 /// Construct the same one-face sweep for document edits and interactive previews.
 pub fn produce_surface(
     brep: &Brep,
@@ -134,6 +235,16 @@ pub fn produce_surface(
     cplane: Frame3,
     tolerance: Tolerance,
 ) -> Result<Brep, CommandError> {
+    Ok(produce_surface_with_obliquity(brep, distance, options, cplane, tolerance)?.0)
+}
+
+fn produce_surface_with_obliquity(
+    brep: &Brep,
+    distance: Distance,
+    options: TaperedExtrusionOptions,
+    cplane: Frame3,
+    tolerance: Tolerance,
+) -> Result<(Brep, bool), CommandError> {
     let (origin, local) = crate::extrude_surface::local_sweep_source(brep, tolerance)?;
     let shape = viboceros_smlib::Shape::from_brep(&local, tolerance)?;
     let (displacement, draft) =
@@ -142,16 +253,17 @@ pub fn produce_surface(
         })?;
     let restore =
         AffineTransform3::from_translation(Point3::try_new(0., 0., 0.)?.vector_to(origin)?);
-    Ok(shape
-        .tapered_face(
-            displacement,
-            draft,
-            options.round_corners,
-            options.solid,
-            tolerance,
-        )?
-        .to_brep(tolerance)?
-        .transformed(restore, tolerance)?)
+    let (shape, oblique) = shape.tapered_face_with_obliquity(
+        displacement,
+        draft,
+        options.corners.kernel(),
+        options.solid,
+        tolerance,
+    )?;
+    Ok((
+        shape.to_brep(tolerance)?.transformed(restore, tolerance)?,
+        oblique,
+    ))
 }
 
 #[cfg(test)]

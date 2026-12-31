@@ -11,12 +11,18 @@ impl VibocerosApp {
         click: SelectionClick,
         pick: Option<(usize, egui::Pos2)>,
     ) {
+        if self.picking_edge_blend_edit() {
+            if let Some(id) = click.object_id {
+                self.select_edge_blend_edit_object(id);
+            }
+            return;
+        }
         if self.picking_surface_boundary() {
             if let Some(object) = click.object_id {
-                self.pick_surface_boundary(viboceros_command::surface_reference::BoundaryRef {
-                    object,
-                    face: None,
-                });
+                self.pick_surface_boundary(
+                    viboceros_command::surface_reference::BoundaryRef { object, face: None },
+                    None,
+                );
             }
             return;
         }
@@ -38,7 +44,9 @@ impl VibocerosApp {
         if self.pick_curvature_source(click.object_id) {
             return;
         }
-        if self.pick_offset_mesh_flips(click.object_id, click.mode)
+        if self.pick_divide_subcurve(click.object_id, None)
+            || self.pick_divide_direction(click.object_id)
+            || self.pick_offset_mesh_flips(click.object_id, click.mode)
             || self.flip_offset_surface_input(click.object_id)
             || self.flip_offset_subd_input(click.object_id)
         {
@@ -56,7 +64,19 @@ impl VibocerosApp {
             }
             return;
         }
-        if self.pick_curve_chamfer(click.object_id) || self.pick_curve_fillet(click.object_id) {
+        if self.pick_surface_seam_sources(click.object_id)
+            || self.select_curve_seams(click.object_id, click.mode)
+        {
+            return;
+        }
+        if self.pick_curve_extend(click, pick) {
+            return;
+        }
+        if self.pick_curve_connect(click.object_id, pick)
+            || self.pick_curve_match_viewport(click.object_id, pick)
+            || self.pick_curve_chamfer(click.object_id)
+            || self.pick_curve_fillet(click.object_id)
+        {
             return;
         }
         if self.pick_mesh_polyline(click.object_id) {
@@ -110,7 +130,7 @@ impl VibocerosApp {
         if self.pick_replace_block(click.object_id) {
             return;
         }
-        if self.select_loft_curves(click.object_id, click.mode) {
+        if self.select_loft_curve_click(click, pick) {
             return;
         }
         if self.pick_tween_surface(click.object_id) {
@@ -381,6 +401,9 @@ impl VibocerosApp {
                             };
                             let kind = match object.geometry() {
                                 viboceros_document::Geometry::Point(_) => "point",
+                                viboceros_document::Geometry::TextDot(_) => "annotation dot",
+                                viboceros_document::Geometry::Text(_) => "model text",
+                                viboceros_document::Geometry::Leader(_) => "text leader",
                                 viboceros_document::Geometry::PointCloud(_) => "point cloud",
                                 viboceros_document::Geometry::Line(_) => "line",
                                 viboceros_document::Geometry::Circle(_) => "circle",
@@ -420,6 +443,16 @@ impl VibocerosApp {
     }
 
     pub(super) fn apply_selection_window(&mut self, selection: SelectionWindow) {
+        if (self.divide_options_active() || self.divide_subcurve_editor().is_some())
+            && self.plane_prompt.is_none()
+            && self.nested_measurement.is_none()
+        {
+            return;
+        }
+        if self.picking_curve_extend_boundaries() {
+            self.select_extend_boundaries(selection.object_ids, selection.mode);
+            return;
+        }
         if self.nested_length_wants_source() && self.chain_prompt.is_none() {
             self.add_nested_length_targets(
                 selection
@@ -442,6 +475,9 @@ impl VibocerosApp {
         if (self.offset_surface_session.is_some()
             || self.arc_blend_session.is_some()
             || self.curve_fillet_session.is_some()
+            || self.curve_connect_session.is_some()
+            || self.curve_extend_session.is_some()
+            || self.curve_match_session.is_some()
             || self.curve_chamfer_session.is_some())
             && self.plane_prompt.is_none()
         {
@@ -765,6 +801,27 @@ impl VibocerosApp {
     }
 
     pub(super) fn apply_selection_region(&mut self, selection: SelectionWindow, circular: bool) {
+        if self.pick_surface_seam_sources(selection.object_ids.iter().copied())
+            || self.select_curve_seams(selection.object_ids.iter().copied(), selection.mode)
+        {
+            self.selection_window_override = None;
+            return;
+        }
+        if self.curve_extend_session.is_some() && self.plane_prompt.is_none() {
+            if self.picking_curve_extend_boundaries() {
+                self.select_extend_boundaries(selection.object_ids, selection.mode);
+            }
+            return;
+        }
+        if self.picking_edge_blend_edit() {
+            if let [id] = selection.object_ids.as_slice() {
+                self.select_edge_blend_edit_object(*id);
+            } else if !selection.object_ids.is_empty() {
+                self.push_log("Select one joined edge blend to edit.".into());
+            }
+            self.selection_window_override = None;
+            return;
+        }
         if self.pick_surface_offset_points(selection.object_ids.iter().copied(), selection.mode) {
             return;
         }

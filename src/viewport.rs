@@ -5,9 +5,12 @@ use eframe::egui::{
 };
 use nalgebra::Vector3 as NaVector3;
 use viboceros_command::ObjectSelectionFilter;
+use viboceros_command::component_selection::current;
 use viboceros_command::construction_plane::{ConstructionPlaneState, WorldPlane};
 use viboceros_command::interface::RectSelectionMode;
-use viboceros_document::{Document, Geometry, ObjectAttributes, ObjectId, SelectionMode};
+use viboceros_document::{
+    Document, Geometry, GeometrySnapshot, ObjectAttributes, ObjectId, SelectionMode,
+};
 use viboceros_geometry::{
     Circle3, CircularArc3, CurveSegment3, Ellipse3, Frame3, GeometryError, NurbsCurve, Point3,
     PointCloud3, PolyCurve3, Real, Tolerance, TriangleMesh, Vector3,
@@ -25,6 +28,10 @@ use viboceros_geometry::{Brep, NurbsSurface, Polyline3};
 const OSNAP_CAPTURE_PIXELS: f32 = 12.0;
 const SNAP_COLOR: Color32 = Color32::from_rgb(210, 45, 145);
 mod camera;
+mod text_dot;
+mod leader;
+mod leader_arrow;
+mod model_text;
 mod clipping;
 mod curve_line;
 mod curve_offset;
@@ -32,6 +39,7 @@ pub(crate) use curve_offset::OffsetDraft;
 pub(crate) mod curvature;
 mod cutting;
 pub(crate) mod direction;
+pub(crate) mod edge_blend;
 mod placement;
 pub(crate) mod radius;
 pub(crate) mod surface_apex;
@@ -87,6 +95,8 @@ pub(crate) mod translation_preview;
 pub(crate) use translation_preview::TranslationPreview;
 mod extents;
 pub(crate) use extents::ZoomExtentsBorders;
+pub(crate) mod curve_seam;
+pub(crate) mod surface_seam;
 mod end_markers;
 mod surface_corners;
 pub(crate) use end_markers::{EndMarker, EndMarkerKind, EndMarkerOptions, collect_end_markers};
@@ -135,6 +145,8 @@ mod blend_curve;
 mod tangent;
 pub use tangent::TangentPreview;
 mod edge_point;
+mod sweep_slash;
+pub(crate) use sweep_slash::{SweepSlashInput, SweepSlashPoint};
 mod insert_point;
 use curve_sampling::ViewportCurve;
 pub use edge_picking::EdgePick;
@@ -299,6 +311,7 @@ pub struct DraftingInput {
     pub ortho_angle_degrees: f64,
     pub anchor: Option<Point3>,
     pub reference: Option<Point3>,
+    pub plane: Option<Frame3>,
 }
 
 impl Default for DraftingInput {
@@ -317,6 +330,7 @@ impl Default for DraftingInput {
             ortho_angle_degrees: 90.0,
             anchor: None,
             reference: None,
+            plane: None,
         }
     }
 }
@@ -381,6 +395,11 @@ pub struct ViewportInput<'a> {
     pub(crate) draft_angle_analysis: Option<&'a viboceros_command::draft_angle_analysis::View>,
     pub(crate) direction_analysis: Option<&'a viboceros_command::direction::analysis::View>,
     pub(crate) direction: Option<direction::Overlay<'a>>,
+    pub(crate) curve_seams: Option<curve_seam::Overlay<'a>>,
+    pub(crate) surface_draft_wires: &'a [NurbsCurve],
+    pub(crate) curve_portions: &'a [&'a NurbsCurve],
+    pub(crate) sweep_slash: Option<SweepSlashInput<'a>>,
+    pub(crate) surface_seam: Option<surface_seam::Overlay<'a>>,
     pub(crate) surface_apex: Option<&'a surface_apex::SurfaceApexDraft>,
     pub(crate) surface_extrusion: Option<surface_extrusion::SurfaceExtrusionPreview<'a>>,
     pub(crate) tapered_extrusion: Option<(Real, &'a [NurbsCurve])>,
@@ -401,6 +420,7 @@ pub struct ViewportInput<'a> {
     pub extrude_subd_edges: Option<&'a [viboceros_geometry::LineSegment]>,
     pub soft_crease: Option<soft_crease::Overlay<'a>>,
     pub drafting: DraftingInput,
+    pub(crate) evaluate_point: Option<viboceros_command::EvaluatePointOptions>,
     pub point_filter: Option<viboceros_drafting::PointFilterSession>,
     pub point_constraint: Option<viboceros_drafting::PointConstraintState>,
     pub translation_constraint: Option<viboceros_command::translation::DestinationConstraint>,
@@ -420,6 +440,7 @@ pub struct ViewportInput<'a> {
     pub zoom_target: Option<ZoomTargetInput>,
     pub object_filter: Option<ObjectSelectionFilter>,
     pub selection_excluded_object: Option<ObjectId>,
+    pub curve_connect_pick: bool,
     pub selection_allowed_objects: Option<&'a std::collections::BTreeSet<ObjectId>>,
     pub selection_preview: Option<ObjectSelectionFilter>,
     pub selection_preview_ids: &'a [ObjectId],
@@ -428,6 +449,10 @@ pub struct ViewportInput<'a> {
     pub preview_curve: Option<&'a NurbsCurve>,
     pub preview_curves: &'a [NurbsCurve],
     pub preview_polycurves: &'a [PolyCurve3],
+    pub edge_blend_curves: &'a [NurbsCurve],
+    pub(crate) edge_blend_handles: &'a [edge_blend::SizeHandle],
+    pub(crate) show_edge_blend_handles: bool,
+    pub(crate) edge_blend_handle_mode: edge_blend::HandleMode<'a>,
     pub isocurve_guides: &'a [NurbsCurve],
     pub preview_points: &'a [Point3],
     pub select_uv_rows: Option<(
@@ -514,6 +539,7 @@ pub struct ViewportInput<'a> {
     pub component_preselection: bool,
     pub control_point_pick: bool,
     pub component_pick: Option<ComponentPickFilter>,
+    pub edge_blend_double_click: bool,
     pub component_highlights: &'a [ComponentPick],
     pub component_previews: &'a [ComponentPick],
     pub raw_mesh_face_highlights: Option<&'a std::collections::BTreeSet<ComponentPick>>,
@@ -567,6 +593,11 @@ impl Default for ViewportInput<'_> {
             curvature_analysis: None,
             face_packs: None,
             direction: None,
+            curve_seams: None,
+            surface_draft_wires: &[],
+            curve_portions: &[],
+            sweep_slash: None,
+            surface_seam: None,
             surface_apex: None,
             surface_extrusion: None,
             tapered_extrusion: None,
@@ -587,6 +618,7 @@ impl Default for ViewportInput<'_> {
             extrude_subd_edges: None,
             soft_crease: None,
             drafting: DraftingInput::default(),
+            evaluate_point: None,
             point_filter: None,
             point_constraint: None,
             translation_constraint: None,
@@ -606,6 +638,7 @@ impl Default for ViewportInput<'_> {
             zoom_target: None,
             object_filter: Some(ObjectSelectionFilter::Any),
             selection_excluded_object: None,
+            curve_connect_pick: false,
             selection_allowed_objects: None,
             selection_preview: None,
             selection_preview_ids: &[],
@@ -614,6 +647,10 @@ impl Default for ViewportInput<'_> {
             preview_curve: None,
             preview_curves: &[],
             preview_polycurves: &[],
+            edge_blend_curves: &[],
+            edge_blend_handles: &[],
+            show_edge_blend_handles: true,
+            edge_blend_handle_mode: Default::default(),
             isocurve_guides: &[],
             preview_points: &[],
             control_removal: None,
@@ -683,6 +720,7 @@ impl Default for ViewportInput<'_> {
             component_preselection: false,
             control_point_pick: false,
             component_pick: None,
+            edge_blend_double_click: false,
             component_highlights: &[],
             component_previews: &[],
             raw_mesh_face_highlights: None,
@@ -707,6 +745,8 @@ impl Default for ViewportInput<'_> {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ViewportOutput {
+    pub(crate) edge_blend_handle: Option<edge_blend::HandleGesture>,
+    pub(crate) edge_blend_placement_hover: Option<edge_blend::SizeHandleId>,
     pub(crate) radius_hover: Option<(Pos2, radius::RadiusHit)>,
     pub(crate) radius_click: Option<radius::RadiusClick>,
     pub(crate) curvature_hover: Option<(Pos2, curvature::Hit)>,
@@ -721,6 +761,9 @@ pub struct ViewportOutput {
     pub blend_curve_hover: Option<Real>,
     pub blend_curve_parameter: Option<Real>,
     pub curve_line_click: Option<(ObjectId, Option<usize>, Point3)>,
+    pub curve_connect_hover: Option<(ObjectId, Point3)>,
+    pub(crate) curve_seam_event: Option<curve_seam::Event>,
+    pub(crate) surface_seam_contact: Option<surface_seam::Contact>,
     pub direction_click: Option<ObjectId>,
     pub(crate) direction_readout: Option<direction::Readout>,
     pub insert_point: Option<(
@@ -745,6 +788,7 @@ pub struct ViewportOutput {
     pub face_hit_point: Option<Point3>,
     pub parametric_click: Option<Vec<ParametricPick>>,
     pub chain_click: Option<Vec<viboceros_command::chain_selection::Target>>,
+    pub chain_double_click: bool,
     pub length_mode: Option<SelectionMode>,
     pub(crate) length_direct: bool,
     pub component_click: Option<ComponentClick>,
@@ -752,6 +796,7 @@ pub struct ViewportOutput {
     pub component_window: Option<ComponentWindow>,
     pub control_point_selection: Option<ControlPointSelection>,
     pub picked_point: Option<Point3>,
+    pub(crate) sweep_slash_point: Option<SweepSlashPoint>,
     pub square_box_pick: bool,
     /// Snap attached to this accepted point, never a stale hover candidate.
     pub picked_snap: Option<viboceros_drafting::ObjectSnap>,
@@ -822,6 +867,7 @@ pub struct Viewport {
     display_cache: std::rc::Rc<std::cell::RefCell<display_cache::DisplayCache>>,
     grip_preview_cache: std::rc::Rc<std::cell::RefCell<grip_preview::GripPreviewCache>>,
     cached_scene: std::cell::RefCell<Option<scene::CachedScene>>,
+    annotation_fonts: Option<egui::Context>,
     analysis_objects: Option<std::sync::Arc<std::collections::BTreeSet<ObjectId>>>,
     curvature_objects: Option<std::sync::Arc<std::collections::BTreeSet<ObjectId>>>,
     curvature_meshes: Option<viboceros_command::curvature_analysis::Meshes>,
@@ -870,6 +916,8 @@ pub struct Viewport {
     last_pointer: Option<Pos2>,
     selection_drag_start: Option<Pos2>,
     component_drag: Option<component_picking::ComponentDrag>,
+    edge_blend_first_click: Vec<(ComponentPick, GeometrySnapshot)>,
+    edge_blend_drag: Option<edge_blend::Drag>,
     blend_curve_press: Option<(viboceros_command::blend_curve::Handle, bool, bool)>,
     lasso_drag_path: Vec<Pos2>,
     zoom_window_start: Option<Pos2>,
@@ -940,6 +988,7 @@ impl Viewport {
             display_cache: Default::default(),
             grip_preview_cache: Default::default(),
             cached_scene: Default::default(),
+            annotation_fonts: None,
             analysis_objects: None,
             curvature_objects: None,
             curvature_meshes: None,
@@ -988,6 +1037,8 @@ impl Viewport {
             last_pointer: None,
             selection_drag_start: None,
             component_drag: None,
+            edge_blend_first_click: Vec::new(),
+            edge_blend_drag: None,
             blend_curve_press: None,
             lasso_drag_path: Vec::new(),
             zoom_window_start: None,
@@ -1509,6 +1560,7 @@ impl Viewport {
         let drafting = input.drafting;
         let desired_size = ui.available_size().max(Vec2::splat(1.0));
         let (response, painter) = ui.allocate_painter(desired_size, Sense::click_and_drag());
+        self.annotation_fonts = Some(ui.ctx().clone());
         use egui::emath::GuiRounding as _;
         let pixels_per_point = ui.ctx().pixels_per_point();
         let rect = response.rect.round_to_pixels(pixels_per_point);
@@ -1771,7 +1823,7 @@ impl Viewport {
         } else {
             None
         };
-        let component_click = if response.clicked_by(PointerButton::Primary) {
+        let mut component_click = if response.clicked_by(PointerButton::Primary) {
             component_mode.and_then(|(filter, preselection, modifiers)| {
                 selection_pointer.map(|pointer| ComponentClick {
                     picks: self.pick_components(pointer, rect, document, filter),
@@ -1782,20 +1834,44 @@ impl Viewport {
         } else {
             None
         };
-        let loop_double = response.double_clicked_by(PointerButton::Primary)
+        let double_clicked = response.double_clicked_by(PointerButton::Primary);
+        if !input.edge_blend_double_click {
+            self.edge_blend_first_click.clear();
+        } else if let Some(click) = &mut component_click {
+            let first = std::mem::take(&mut self.edge_blend_first_click);
+            if !click.modifiers.ctrl && !click.modifiers.command {
+                if double_clicked && click.picks.is_empty() {
+                    // Keep the first hit if the projection moves between
+                    // the two releases of one gesture.
+                    click
+                        .picks
+                        .extend(first.into_iter().filter_map(|(pick, source)| {
+                            current(document, pick, &source).then_some(pick)
+                        }));
+                } else if !double_clicked {
+                    self.edge_blend_first_click
+                        .extend(click.picks.iter().filter_map(|&pick| {
+                            let object = document.object(pick.object)?;
+                            Some((pick, object.geometry_snapshot().clone()))
+                        }));
+                }
+            }
+        }
+        let component_double = double_clicked
             && component_click.as_ref().is_some_and(|c| {
-                c.preselection
-                    && !c.modifiers.alt
-                    && !c.picks.is_empty()
-                    && c.picks.iter().all(|p| {
-                        matches!(
-                            p.kind,
-                            viboceros_command::ComponentSelectionKind::MeshEdge
-                                | viboceros_command::ComponentSelectionKind::SubDEdge
-                        )
-                    })
+                !c.picks.is_empty()
+                    && (input.edge_blend_double_click && !c.modifiers.ctrl && !c.modifiers.command
+                        || c.preselection
+                            && !c.modifiers.alt
+                            && c.picks.iter().all(|p| {
+                                matches!(
+                                    p.kind,
+                                    viboceros_command::ComponentSelectionKind::MeshEdge
+                                        | viboceros_command::ComponentSelectionKind::SubDEdge
+                                )
+                            }))
             });
-        let (component_click, component_double_click) = if loop_double {
+        let (component_click, component_double_click) = if component_double {
             (None, component_click)
         } else {
             (component_click, None)
@@ -2030,6 +2106,7 @@ impl Viewport {
             let _ = self.refresh_clipping_with_preview(document, rect, previous_preview);
         }
         let mut drafting_cursor = if drafting.active
+            && input.sweep_slash.is_none()
             && !component_input
             && !input.zoom_window
             && input.zoom_target.is_none()
@@ -2483,6 +2560,9 @@ impl Viewport {
                 },
             ),
         );
+        self.paint_scene_text_dots(&painter, rect);
+        self.paint_scene_leaders(&painter, rect, document);
+        self.paint_scene_model_text(&painter, rect);
         if let Some(rectangle) = input.alignment_plane_preview {
             let stroke = Stroke::new(1.5, Color32::from_rgb(20, 115, 190));
             for (a, b) in rectangle
@@ -2528,6 +2608,22 @@ impl Viewport {
                 )
             });
         self.paint_component_previews(&painter, rect, document, input.component_previews);
+        if let Some(preview) = input.evaluate_point
+            && let Some(cursor) = drafting_cursor
+            && !input
+                .point_filter
+                .is_some_and(viboceros_drafting::PointFilterSession::awaiting_source)
+        {
+            let color = Color32::from_rgb(20, 115, 190);
+            let plane = self.construction_plane();
+            if preview.wants_leader() {
+                if let Ok(leader) = preview.leader_label(cursor.point, plane, document) {
+                    self.paint_leader_preview(&painter, rect, document, &leader, color);
+                }
+            } else if let Some(dot) = preview.preview_label(cursor.point, plane, document) {
+                self.paint_text_dot(&painter, rect, &dot, color);
+            }
+        }
         self.paint_chain_targets(&painter, rect, document, input.chain_highlights);
         for &curve in input.nested_length_guides {
             self.paint_curve_draft(&painter, rect, curve);
@@ -2628,6 +2724,35 @@ impl Viewport {
                 None,
             );
         }
+        if !input.surface_draft_wires.is_empty() {
+            let mut projected = ProjectedPrimitives::default();
+            for curve in input.surface_draft_wires {
+                self.add_projected_nurbs_curve(&mut projected, rect, curve);
+            }
+            let stroke = Stroke::new(2., Color32::from_rgb(20, 115, 190));
+            for segment in projected.segments {
+                painter.line_segment(segment, stroke);
+            }
+        }
+        if !input.curve_portions.is_empty() {
+            let mut projected = ProjectedPrimitives::default();
+            for &curve in input.curve_portions {
+                self.add_projected_nurbs_curve(&mut projected, rect, curve);
+            }
+            let stroke = Stroke::new(2., SELECTED_COLOR);
+            for segment in projected.segments {
+                painter.line_segment(segment, stroke);
+            }
+        }
+        let sweep_slash_point = input.sweep_slash.and_then(|slash| {
+            self.paint_sweep_slash(&painter, rect, &response, slash, document, drafting)
+        });
+        let curve_seam_event = input
+            .curve_seams
+            .and_then(|seams| self.curve_seam_event(&painter, rect, &response, seams));
+        let surface_seam_contact = input.surface_seam.and_then(|overlay| {
+            self.surface_seam_contact(&painter, rect, &response, document, overlay)
+        });
         for (index, marker) in input.end_markers.iter().enumerate() {
             if let Some(pixel) = self.project(marker.point, rect) {
                 let color = if let Some(color) = input.end_marker_color {
@@ -2790,17 +2915,28 @@ impl Viewport {
                 painter.line_segment(segment, Stroke::new(1.5, Color32::from_rgb(245, 160, 20)));
             }
         }
+        let mut projected = ProjectedPrimitives::default();
         if drafting.active {
-            let mut projected = ProjectedPrimitives::default();
             for curve in input.preview_curve.into_iter().chain(input.preview_curves) {
                 self.add_projected_nurbs_curve(&mut projected, rect, curve);
             }
             for curve in input.preview_polycurves {
                 self.add_projected_nurbs_curve(&mut projected, rect, curve);
             }
-            for segment in projected.segments {
-                painter.line_segment(segment, Stroke::new(2.0, Color32::from_rgb(20, 115, 190)));
-            }
+        }
+        for curve in input.edge_blend_curves {
+            self.add_projected_nurbs_curve(&mut projected, rect, curve);
+        }
+        let (edge_blend_handle, edge_blend_placement_hover) = self.edge_blend_handle_input(
+            &response,
+            &painter,
+            rect,
+            input.edge_blend_handles,
+            input.show_edge_blend_handles,
+            input.edge_blend_handle_mode,
+        );
+        for segment in projected.segments {
+            painter.line_segment(segment, Stroke::new(2.0, Color32::from_rgb(20, 115, 190)));
         }
         if drafting.active {
             for &point in input.preview_points {
@@ -2926,9 +3062,12 @@ impl Viewport {
         }
         if let Some((height, curves)) = input.tapered_extrusion
             && let Some(constraint) = input.translation_constraint
-            && drafting_cursor
-                .and_then(|cursor| surface_extrusion::signed_height(constraint, cursor.point))
-                == Some(height)
+            && drafting_cursor.is_none_or(|cursor| {
+                surface_extrusion::signed_height(constraint, cursor.point).is_some_and(|current| {
+                    current.abs() > document.tolerance().absolute()
+                        && current.is_sign_positive() == height.is_sign_positive()
+                })
+            })
         {
             let mut projected = ProjectedPrimitives::default();
             for curve in curves {
@@ -3726,6 +3865,8 @@ impl Viewport {
             face_click,
             face_hit_point,
             parametric_click,
+            chain_double_click: chain_click.is_some()
+                && response.double_clicked_by(PointerButton::Primary),
             chain_click,
             length_mode: input.length_pick.then_some(selection_mode(modifiers)),
             length_direct: modifiers.command && modifiers.shift,
@@ -3751,6 +3892,7 @@ impl Viewport {
                 && (input.face_pick.is_none() || face_point_fallback))
                 .then(|| drafting_cursor.map(|cursor| cursor.source_point))
                 .flatten(),
+            sweep_slash_point,
             square_box_pick: square_box && response.clicked_by(PointerButton::Primary),
             picked_snap: (response.clicked_by(PointerButton::Primary)
                 && input.insert_edges.is_none()
@@ -3802,6 +3944,32 @@ impl Viewport {
                     .into_iter()
                     .find(|id| !sources.includes_owner(*id))
                 }),
+            curve_seam_event,
+            surface_seam_contact,
+            curve_connect_hover: (input.curve_connect_pick && selecting && !modifiers.any())
+                .then(|| {
+                    let pointer = response.hover_pos()?;
+                    let id = self
+                        .pick_object_candidates_matching_preview_excluding(
+                            pointer,
+                            rect,
+                            document,
+                            ObjectSelectionFilter::Curves,
+                            None,
+                            input.selection_excluded_object,
+                        )
+                        .into_iter()
+                        .next()?;
+                    let object = document.object(id)?;
+                    let point = self.curve_pick_point(
+                        object.geometry(),
+                        None,
+                        pointer,
+                        document.tolerance(),
+                    )?;
+                    Some((id, point))
+                })
+                .flatten(),
             drafting_hover_is_free: response.hovered()
                 && input.point_filter.is_none()
                 && input.point_constraint.is_none()
@@ -3825,6 +3993,8 @@ impl Viewport {
                 || response.drag_stopped_by(PointerButton::Primary))
             .then_some(blend_parameter)
             .flatten(),
+            edge_blend_handle,
+            edge_blend_placement_hover,
             arc_blend_handle: (response.clicked_by(PointerButton::Primary)
                 || response.drag_started_by(PointerButton::Primary))
             .then(|| {
@@ -7198,6 +7368,7 @@ mod tests {
                     ortho_angle_degrees: 90.0,
                     anchor: Some(point(0.0, 0.0, 8.0)),
                     reference: None,
+                    plane: None,
                     snap_projection: None,
                 },
             )
@@ -7238,6 +7409,7 @@ mod tests {
                     ortho_angle_degrees: 90.0,
                     anchor: None,
                     reference: None,
+                    plane: None,
                     snap_projection: None,
                 },
             )
@@ -7271,6 +7443,7 @@ mod tests {
                     ortho_angle_degrees: 90.0,
                     anchor: Some(anchor),
                     reference: None,
+                    plane: None,
                     snap_projection: None,
                 },
             )
@@ -7445,6 +7618,7 @@ mod tests {
                     ortho_angle_degrees: 90.0,
                     anchor: Some(point(8.0, 8.0, 6.0)),
                     reference: None,
+                    plane: None,
                     snap_projection: None,
                 },
             )
@@ -7483,6 +7657,7 @@ mod tests {
                     ortho_angle_degrees: 90.0,
                     anchor: None,
                     reference: None,
+                    plane: None,
                     snap_projection: None,
                 },
             )

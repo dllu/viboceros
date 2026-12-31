@@ -1,15 +1,60 @@
 //! Viewport actions dispatched to drafting and selection handlers.
 use super::*;
 
+fn prompt_selects_grips(prompt: &object_selection::PendingObjectCommand) -> bool {
+    matches!(
+        prompt.description.command,
+        "Align"
+            | "Circle FitPoints"
+            | maelstrom_prompt::FIT_POINTS_PROMPT
+            | "Cone FitPoints"
+            | "Cylinder FitPoints"
+            | "Tube FitPoints"
+            | "TruncatedCone FitPoints"
+            | "MeshCone FitPoints"
+            | "MeshCylinder FitPoints"
+            | "MeshTruncatedCone FitPoints"
+            | "SubDCylinder FitPoints"
+            | "SubDCone FitPoints"
+            | "SubDTruncatedCone FitPoints"
+            | "SubDTorus FitPoints"
+            | "MeshTorus FitPoints"
+            | "Torus FitPoints"
+            | "SubDSphere FitPoints"
+            | "PlaneThroughPt"
+            | "LineThroughPt"
+            | "Sphere FitPoints"
+            | "MeshSphere FitPoints"
+            | "Smooth"
+            | "HidePt"
+            | "ExtractPt"
+            | "Weight"
+    ) || (prompt.description.workflow
+        == viboceros_command::ObjectSelectionWorkflow::PointInputAfterSelection
+        && transform_sources::allows_grips(prompt.description.command))
+}
+
 impl VibocerosApp {
     pub(super) fn handle_viewport_action(&mut self, mut output: ViewportOutput) -> bool {
+        if let Some(pick) = output.sweep_slash_point.filter(|pick| pick.accept) {
+            self.accept_drafting_slash(pick.rail, pick.point);
+            return true;
+        }
+        if let Some(gesture) = output.edge_blend_handle.take()
+            && self.edit_edge_blend_handle(gesture)
+        {
+            return true;
+        }
         if self.picking_surface_boundary()
             && let Some((object, face)) = output.face_click
         {
-            self.pick_surface_boundary(viboceros_command::surface_reference::BoundaryRef {
-                object,
-                face: Some(face),
-            });
+            self.pick_surface_boundary(
+                viboceros_command::surface_reference::BoundaryRef {
+                    object,
+                    face: Some(face),
+                },
+                output.face_hit_point,
+            );
             return true;
         }
         if let Some(click) = output.curvature_click {
@@ -40,7 +85,7 @@ impl VibocerosApp {
         }
         if let Some(picks) = output.chain_click.take() {
             if self.chain_prompt.is_some() {
-                self.pick_chain(picks);
+                self.pick_chain_click(picks, output.chain_double_click);
             } else if self.nested_length_wants_source() {
                 self.pick_nested_length(
                     picks,
@@ -164,7 +209,7 @@ impl VibocerosApp {
             return true;
         }
         if let Some(id) = output.object_double_click.take()
-            && self.try_open_block_edit_double_click(id)
+            && (self.try_open_block_edit_double_click(id) || self.open_edge_blend_double_click(id))
         {
             return true;
         }
@@ -232,37 +277,10 @@ impl VibocerosApp {
             return true;
         }
         if let Some(selection) = output.control_point_selection.take() {
-            let fit_prompt = self.object_prompt.as_ref().is_some_and(|prompt| {
-                matches!(
-                    prompt.description.command,
-                    "Align"
-                        | "Circle FitPoints"
-                        | "Cone FitPoints"
-                        | "Cylinder FitPoints"
-                        | "Tube FitPoints"
-                        | "TruncatedCone FitPoints"
-                        | "MeshCone FitPoints"
-                        | "MeshCylinder FitPoints"
-                        | "MeshTruncatedCone FitPoints"
-                        | "SubDCylinder FitPoints"
-                        | "SubDCone FitPoints"
-                        | "SubDTruncatedCone FitPoints"
-                        | "SubDTorus FitPoints"
-                        | "MeshTorus FitPoints"
-                        | "Torus FitPoints"
-                        | "SubDSphere FitPoints"
-                        | "PlaneThroughPt"
-                        | "LineThroughPt"
-                        | "Sphere FitPoints"
-                        | "MeshSphere FitPoints"
-                        | "Smooth"
-                        | "HidePt"
-                        | "ExtractPt"
-                        | "Weight"
-                ) || (prompt.description.workflow
-                    == viboceros_command::ObjectSelectionWorkflow::PointInputAfterSelection
-                    && transform_sources::allows_grips(prompt.description.command))
-            });
+            let fit_prompt = self
+                .object_prompt
+                .as_ref()
+                .is_some_and(prompt_selects_grips);
             let mode = if fit_prompt && selection.mode == SelectionMode::Replace {
                 SelectionMode::Add
             } else {
@@ -362,7 +380,11 @@ impl VibocerosApp {
                 self.run_command();
             }
         } else if let Some(click) = output.component_double_click {
-            self.accept_component_loop_click(click);
+            if self.edge_fillet_prompt.is_some() && !self.picking_edge_blend_faces() {
+                self.pick_edge_blend_chain(click.picks);
+            } else {
+                self.accept_component_loop_click(click);
+            }
         } else if let Some(click) = output.component_click {
             self.accept_component_click(click);
         } else if let Some(window) = output.component_window {
@@ -373,6 +395,26 @@ impl VibocerosApp {
             }
             return true;
         } else if let Some(picks) = output.edge_click {
+            if let Some(pick) = picks.first()
+                && self.pick_divide_subcurve(Some(pick.object), Some(pick.edge))
+            {
+                return true;
+            }
+            if self.pick_curve_extend_edge(&output.edge_contacts) {
+                return true;
+            }
+            if self.select_loft_edge_click(&picks, &output.edge_contacts, output.edge_click_modifiers) {
+                return true;
+            }
+            if self.select_sweep_edge_click(&picks) {
+                return true;
+            }
+            if self.select_sweep_two_rail_edge_click(&picks, output.edge_click_modifiers) {
+                return true;
+            }
+            if self.pick_curve_match_edge(&picks) {
+                return true;
+            }
             if self.pick_face_edge_click(&picks) {
                 return true;
             }
@@ -429,7 +471,9 @@ impl VibocerosApp {
                 self.accept_edge_click(picks);
             }
         } else if let Some(parameter) = output.edge_parameter {
-            if self.accept_surface_path_parameter(parameter)
+            if self.accept_divide_subcurve_parameter(parameter)
+                || self.accept_curve_match_parameter(parameter)
+                || self.accept_surface_path_parameter(parameter)
                 || self.accept_temporary_subcurve_parameter(parameter)
                 || self.accept_surface_offset_parameter(parameter)
                 || self.accept_conic_parameter(parameter)
@@ -496,36 +540,8 @@ impl VibocerosApp {
             && self.set_view_prompt.is_none()
             && (self.component_preselection_available()
                 || self.object_prompt.as_ref().is_some_and(|prompt| {
-                    (matches!(
-                        prompt.description.command,
-                        "Align"
-                            | "Circle FitPoints"
-                            | "Cone FitPoints"
-                            | "Cylinder FitPoints"
-                            | "Tube FitPoints"
-                            | "TruncatedCone FitPoints"
-                            | "MeshCone FitPoints"
-                            | "MeshCylinder FitPoints"
-                            | "MeshTruncatedCone FitPoints"
-                            | "SubDCylinder FitPoints"
-                            | "SubDCone FitPoints"
-                            | "SubDTruncatedCone FitPoints"
-                            | "SubDTorus FitPoints"
-                            | "MeshTorus FitPoints"
-                            | "Torus FitPoints"
-                            | "SubDSphere FitPoints"
-                            | "PlaneThroughPt"
-                            | "LineThroughPt"
-                            | "Sphere FitPoints"
-                            | "MeshSphere FitPoints"
-                            | "Smooth"
-                            | "HidePt"
-                            | "ExtractPt"
-                            | "Weight"
-                    ) || (prompt.description.workflow
-                        == viboceros_command::ObjectSelectionWorkflow::PointInputAfterSelection
-                        && transform_sources::allows_grips(prompt.description.command)))
-                        && prompt.phase == object_selection::ObjectPromptPhase::Selecting
+                    prompt.phase == object_selection::ObjectPromptPhase::Selecting
+                        && prompt_selects_grips(prompt)
                 }))
     }
 }

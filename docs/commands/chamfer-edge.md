@@ -4,12 +4,40 @@
 selected-edge fillet executive with a linear cross-section, retaining editable
 B-rep surfaces, trims and topology.
 
-Start `ChamferEdge`, select edges and press Enter. Edge-component preselection,
+Start `ChamferEdge`, set `NextChamferDistance` for subsequent picks, and press
+Enter to adjust the selected edges' distances.
+Click or drag a handle to edit it. Shift-click or window-select several
+handles to edit them together. Use `SetAll` for a common distance or
+`SelectEdges` to resume picking. Use `AddHandle`, `CopyHandle` and `RemoveHandle`
+as in [FilletEdge](fillet-edge.md). During placement, `CurrentChamferDistance`
+sets the size for subsequent handles. `LinkHandles=Yes` scales the other
+handles by the same ratio as the edited handle. Varying sizes along an edge require
+`RailType=RollingBall`.
+`ShowChamferDistance=No` hides size labels until
+hovered. Press Enter from adjustment to apply. Edge-component preselection,
 click/window selection and component ambiguity choices work. Enter `Distance`
 followed by a value, or `Distance=0.5`; interactive distances accept units such
 as `2mm`. Change `RailType=DistBetweenRails|RollingBall` while selecting. Invalid
 options, changed sources and failed geometry preserve the getter for retry.
 Cancel/Esc releases it without geometry changes.
+
+Use `TrimAndJoin=No` to preview and create separate chamfer surfaces. The option
+also works with explicit edge indices and `All=Yes`.
+
+`Preview` toggles a wireframe of the staged result. `Preview=Yes|No` works at
+startup and while picking. Changes to the edge set, distance or rail update it.
+`FromTwoPoints` sets the distance from two picked or typed points and previews
+the measurement as you move the second point.
+`FromCurve` uses the local curvature radius at a picked or typed curve
+location for the chamfer distance. With preview enabled, move over the curve
+to preview the chamfer at that value.
+`FaceEdges` adds sharp face-boundary edges. Enter keeps the picks and returns
+to edge selection. Esc restores the prior edge set.
+Use `ChainEdges` for [connected-edge selection](curve-chains.md), or
+double-click an edge to select its tangent chain.
+`PreviousEdgeSelection` recalls canceled picks. Use `PreviousEdgeSelection=2`
+to select the second most recent set.
+Use `Edit` or double-click a joined result to [reopen the latest edge set](fillet-edge.md).
 
 For scripts, address original edges by object ID and index, or select whole
 objects and use All=Yes:
@@ -48,9 +76,8 @@ Licensed Rhino capture remains pending after the recorded
 [Wine startup failure](../oracle-sspi.md); full shape/getter parity and comparative
 performance are unqualified.
 
-Per-edge distances, variable handles along edges, DistFromEdge, open polysurfaces,
-TrimAndJoin=No, previous edge sets, chain/face selection, previews, History editing
-and saved native defaults remain future work. General collapsing offsets and
+Variable `DistBetweenRails` distances, `DistFromEdge`, open polysurfaces,
+Persisted edge sets and saved native defaults remain future work. General collapsing offsets and
 self-intersections require broader qualification.
 
 Reference: [Rhino ChamferEdge](https://docs.mcneel.com/rhino/8/help/en-us/commands/chamferedge.htm)

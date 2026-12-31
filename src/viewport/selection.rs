@@ -6,6 +6,8 @@ use super::screen::{
     segments_intersect,
 };
 use super::*;
+use leader_arrow::ArrowPiece;
+use viboceros_geometry::TextDot;
 
 const FENCE_POINT_CAPTURE_PIXELS: f32 = 2.0;
 const BOUNDARY_JOIN_PIXELS: f32 = 0.5;
@@ -135,6 +137,11 @@ impl ProjectedPrimitives {
         self.triangles.push([first, second, third]);
     }
 
+    fn add_text_quad(&mut self, [a, b, c, d]: [Pos2; 4]) {
+        self.add_triangle([Some(a), Some(b), Some(c)]);
+        self.add_triangle([Some(a), Some(c), Some(d)]);
+    }
+
     pub(super) fn is_windowed_by(&self, selection: Rect) -> bool {
         !self.depth_clipped
             && !self.points.is_empty()
@@ -209,6 +216,157 @@ impl ProjectedPrimitives {
 }
 
 impl Viewport {
+    fn pick_text_dot(&self, dot: &TextDot, pointer: Pos2, rect: Rect) -> PickHit {
+        let distance = self
+            .text_dot_bounds(dot, rect)
+            .filter(|bounds| bounds.intersects(rect))
+            .map_or(f32::INFINITY, |bounds| bounds.distance_to_pos(pointer));
+        PickHit::screen(0, distance)
+    }
+
+    fn model_text_distance(
+        &self,
+        text: &viboceros_geometry::TextAnnotation,
+        pointer: Pos2,
+        rect: Rect,
+    ) -> f32 {
+        let Some([a, b, c, d]) = self
+            .project_model_text(text, rect)
+            .filter(|quad| Rect::from_points(quad).intersects(rect))
+        else {
+            return f32::INFINITY;
+        };
+        if point_in_triangle(pointer, a, b, c) || point_in_triangle(pointer, a, c, d) {
+            return 0.0;
+        }
+        [[a, b], [b, c], [c, d], [d, a]]
+            .into_iter()
+            .map(|[a, b]| point_segment_distance(pointer, a, b))
+            .fold(f32::INFINITY, f32::min)
+    }
+
+    fn add_projected_model_text(
+        &self,
+        projected: &mut ProjectedPrimitives,
+        text: &viboceros_geometry::TextAnnotation,
+        rect: Rect,
+    ) {
+        if let Some(quad) = self.project_model_text(text, rect) {
+            projected.add_text_quad(quad);
+        } else {
+            projected.depth_clipped |= text
+                .quad()
+                .iter()
+                .any(|&p| !self.point_within_display_depth(p));
+        }
+    }
+
+    fn pick_leader(
+        &self,
+        leader: &viboceros_geometry::Leader,
+        wires: &[[Point3; 2]],
+        pointer: Pos2,
+        rect: Rect,
+        document: Option<&Document>,
+    ) -> PickHit {
+        let text = self
+            .leader_text_bounds(leader, rect)
+            .filter(|bounds| bounds.intersects(rect))
+            .map_or(f32::INFINITY, |bounds| bounds.distance_to_pos(pointer));
+        if text == 0.0
+            || self
+                .projected_leader_arrow(leader, rect)
+                .any(|[a, b, c]| point_in_triangle(pointer, a, b, c))
+        {
+            return PickHit::screen(1, 0.0);
+        }
+        let mut distance = wires
+            .iter()
+            .map(|&[a, b]| self.selection_line_distance(pointer, a, b, rect))
+            .fold(text, f32::min);
+        if let Some(document) = document {
+            self.visit_custom_leader_arrow(document, leader, Color32::WHITE, |piece, _| {
+                let hit = match piece {
+                    ArrowPiece::Point(point) => self
+                        .project_selection_point(point, rect)
+                        .map_or(f32::INFINITY, |point| point.distance(pointer)),
+                    ArrowPiece::Segment([a, b]) => {
+                        self.selection_line_distance(pointer, a, b, rect)
+                    }
+                    ArrowPiece::Triangle(face) => {
+                        if self
+                            .project_custom_arrow_face(face, rect)
+                            .any(|[a, b, c]| point_in_triangle(pointer, a, b, c))
+                        {
+                            0.0
+                        } else {
+                            f32::INFINITY
+                        }
+                    }
+                    ArrowPiece::Text(text) => self.model_text_distance(&text, pointer, rect),
+                    ArrowPiece::TextDot(dot) => self
+                        .text_dot_bounds(&dot, rect)
+                        .filter(|bounds| bounds.intersects(rect))
+                        .map_or(f32::INFINITY, |bounds| bounds.distance_to_pos(pointer)),
+                };
+                distance = distance.min(hit);
+            });
+        }
+        PickHit::screen(1, distance)
+    }
+
+    fn add_projected_custom_arrow(
+        &self,
+        projected: &mut ProjectedPrimitives,
+        display: &display_cache::DisplayGeometry,
+        document: &Document,
+        rect: Rect,
+    ) {
+        let Geometry::Leader(leader) = &*display.geometry else {
+            return;
+        };
+        self.visit_custom_leader_arrow(document, leader, Color32::WHITE, |piece, _| match piece {
+            ArrowPiece::Point(point) => self.add_selection_point(projected, point, rect),
+            ArrowPiece::Segment([a, b]) => self.add_selection_segment(projected, a, b, rect),
+            ArrowPiece::Triangle(face) => {
+                projected.depth_clipped |=
+                    face.iter().any(|p| !self.point_within_display_depth(*p));
+                for triangle in self.project_custom_arrow_face(face, rect) {
+                    projected.add_triangle(triangle.map(Some));
+                }
+            }
+            ArrowPiece::Text(text) => self.add_projected_model_text(projected, &text, rect),
+            ArrowPiece::TextDot(dot) => self.add_projected_text_dot(projected, &dot, rect),
+        });
+    }
+
+    fn add_projected_leader_annotation(
+        &self,
+        projected: &mut ProjectedPrimitives,
+        leader: &viboceros_geometry::Leader,
+        rect: Rect,
+    ) {
+        for triangle in self.projected_leader_arrow(leader, rect) {
+            projected.add_triangle(triangle.map(Some));
+        }
+        if let Some(bounds) = self.leader_text_bounds(leader, rect) {
+            projected.add_text_quad(rect_corners(bounds));
+        }
+    }
+
+    fn add_projected_text_dot(
+        &self,
+        projected: &mut ProjectedPrimitives,
+        dot: &TextDot,
+        rect: Rect,
+    ) {
+        let Some(bounds) = self.text_dot_bounds(dot, rect) else {
+            projected.depth_clipped = true;
+            return;
+        };
+        projected.add_text_quad(rect_corners(bounds));
+    }
+
     fn draws_object_faces(&self, id: ObjectId) -> bool {
         self.display_mode != DisplayMode::Wireframe
             || self
@@ -442,7 +600,22 @@ impl Viewport {
                         .zip(display.block_members())
                         .filter(|(state, _)| state.visible)
                         .map(|(_, member)| {
-                            self.pick_display_geometry(pointer, rect, member, document.tolerance())
+                            if let Geometry::Leader(leader) = &*member.geometry {
+                                self.pick_leader(
+                                    leader,
+                                    member.wires(),
+                                    pointer,
+                                    rect,
+                                    Some(document),
+                                )
+                            } else {
+                                self.pick_display_geometry(
+                                    pointer,
+                                    rect,
+                                    member,
+                                    document.tolerance(),
+                                )
+                            }
                         })
                         .min_by(|a, b| a.rank(*b))
                         .unwrap_or(PickHit::screen(2, f32::INFINITY))
@@ -454,6 +627,10 @@ impl Viewport {
                             point_segment_distance(pointer, projected, projected)
                         });
                     PickHit::screen(0, distance)
+                }
+                Geometry::TextDot(dot) => self.pick_text_dot(dot, pointer, rect),
+                Geometry::Text(text) => {
+                    PickHit::screen(1, self.model_text_distance(text, pointer, rect))
                 }
                 Geometry::PointCloud(cloud) => {
                     let distance = self
@@ -474,7 +651,9 @@ impl Viewport {
                             | Geometry::Mesh(_)
                             | Geometry::SubD(_)
                     );
-                    if surface
+                    if let Geometry::Leader(leader) = object.geometry() {
+                        self.pick_leader(leader, display.wires(), pointer, rect, Some(document))
+                    } else if surface
                         && self.draws_object_faces(object.id())
                         && let Some(mesh) = self
                             .curvature_meshes
@@ -787,6 +966,13 @@ impl Viewport {
                         point_segment_distance(pointer, projected, projected)
                     }),
             ),
+            Geometry::TextDot(dot) => self.pick_text_dot(dot, pointer, rect),
+            Geometry::Text(text) => {
+                PickHit::screen(1, self.model_text_distance(text, pointer, rect))
+            }
+            Geometry::Leader(leader) => {
+                self.pick_leader(leader, display.wires(), pointer, rect, None)
+            }
             Geometry::PointCloud(cloud) => PickHit::screen(
                 0,
                 self.pick_point_cloud_member(pointer, rect, cloud)
@@ -840,12 +1026,14 @@ impl Viewport {
                 );
                 return projected;
             }
-            return self.projected_display_with_faces(
+            let mut projected = self.projected_display_with_faces(
                 display,
                 rect,
                 document.tolerance(),
                 self.draws_object_faces(source.id()),
             );
+            self.add_projected_custom_arrow(&mut projected, display, document, rect);
+            return projected;
         };
         let mut projected = ProjectedPrimitives::default();
         let Ok(states) = document.block_instance_member_displays(source.attributes(), instance)
@@ -855,6 +1043,7 @@ impl Viewport {
         for (state, geometry) in states.into_iter().zip(display.block_members()) {
             if state.visible {
                 let mut leaf = self.projected_display(geometry, rect, document.tolerance());
+                self.add_projected_custom_arrow(&mut leaf, geometry, document, rect);
                 projected.depth_clipped |= leaf.depth_clipped;
                 projected.points.append(&mut leaf.points);
                 projected.segments.append(&mut leaf.segments);
@@ -888,6 +1077,14 @@ impl Viewport {
         let mut projected = ProjectedPrimitives::default();
         match &*display.geometry {
             Geometry::Point(point) => self.add_selection_point(&mut projected, *point, rect),
+            Geometry::TextDot(dot) => self.add_projected_text_dot(&mut projected, dot, rect),
+            Geometry::Text(text) => self.add_projected_model_text(&mut projected, text, rect),
+            Geometry::Leader(leader) => {
+                for &[a, b] in display.wires() {
+                    self.add_selection_segment(&mut projected, a, b, rect);
+                }
+                self.add_projected_leader_annotation(&mut projected, leader, rect);
+            }
             Geometry::PointCloud(cloud) => {
                 for (index, point) in cloud.points().iter().enumerate() {
                     if cloud.is_hidden(index) {
@@ -940,6 +1137,18 @@ impl Viewport {
             }
             Geometry::Point(point) => {
                 self.add_selection_point(&mut projected, *point, viewport_rect)
+            }
+            Geometry::TextDot(dot) => {
+                self.add_projected_text_dot(&mut projected, dot, viewport_rect);
+            }
+            Geometry::Text(text) => {
+                self.add_projected_model_text(&mut projected, text, viewport_rect)
+            }
+            Geometry::Leader(leader) => {
+                leader.visit_segments(|a, b| {
+                    self.add_selection_segment(&mut projected, a, b, viewport_rect);
+                });
+                self.add_projected_leader_annotation(&mut projected, leader, viewport_rect);
             }
             Geometry::PointCloud(cloud) => {
                 for (index, point) in cloud.points().iter().enumerate() {
@@ -1163,6 +1372,116 @@ mod tests {
     use super::*;
     use viboceros_document::ColorRgb;
     use viboceros_geometry::LineSegment;
+
+    #[test]
+    fn custom_leader_arrow_can_be_picked_away_from_its_leader_path() {
+        let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("crates/viboceros-io/tests/fixtures/custom-leader-arrow.3dm");
+        let (document, _, _) =
+            viboceros_command::open_3dm_with_named_views(fixture.to_str().unwrap()).unwrap();
+        let object = document.objects().next().unwrap();
+        let Geometry::Leader(leader) = object.geometry() else {
+            panic!("expected a leader");
+        };
+        // Rhino 8.32 Leader.Explode for the captured block with a non-origin base.
+        let middle = Point3::try_new(-1., 1., 0.).unwrap();
+        let actual = leader
+            .arrow_transform()
+            .unwrap()
+            .transform_point(middle)
+            .unwrap();
+        let expected = Point3::try_new(2.0 * std::f64::consts::SQRT_2, 0., 0.).unwrap();
+        assert!(actual.distance_to(expected).unwrap() < 1e-12);
+        let view = Viewport::new(ViewKind::Top);
+        let rect = Rect::from_min_size(Pos2::ZERO, Vec2::new(800., 600.));
+        let bounds = view
+            .bounds_with_leader_arrows(&document, object.geometry(), Some(leader.bounds()))
+            .unwrap();
+        assert!(bounds.max().y() > leader.bounds().max().y());
+        let arrow = view.project(expected, rect).unwrap();
+        assert_eq!(view.pick_object(arrow, rect, &document), Some(object.id()));
+        let region = Rect::from_center_size(arrow, Vec2::splat(4.));
+        assert_eq!(
+            view.objects_in_selection(rect, region, true, &document),
+            vec![object.id()]
+        );
+    }
+
+    #[test]
+    fn model_text_in_an_arrowhead_can_pick_the_leader() {
+        use viboceros_document::BlockContent;
+
+        let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("crates/viboceros-io/tests/fixtures/text-leader-arrow.3dm");
+        let (document, _, _) =
+            viboceros_command::open_3dm_with_named_views(fixture.to_str().unwrap()).unwrap();
+        let object = document.objects().next().unwrap();
+        let Geometry::Leader(leader) = object.geometry() else {
+            panic!("expected a leader");
+        };
+        let definition = document.block_definitions().next().unwrap();
+        let BlockContent::Geometry(geometry) = definition.members()[0].content() else {
+            panic!("expected an annotation member");
+        };
+        let Geometry::Text(text) = &**geometry else {
+            panic!("expected native model text");
+        };
+        let posed = text.transformed(leader.arrow_transform().unwrap()).unwrap();
+        // Rhino 8.32 retains the text rotation and transforms the block-local origin.
+        let expected = Point3::try_new(4. * std::f64::consts::SQRT_2, 0., 0.).unwrap();
+        assert!(posed.plane().origin().distance_to(expected).unwrap() < 1e-12);
+        assert_eq!(posed.layout().rotation, 0.25);
+        assert!((posed.layout().height_factor - 2.).abs() < 1e-12);
+        let view = Viewport::new(ViewKind::Top);
+        let rect = Rect::from_min_size(Pos2::ZERO, Vec2::new(800., 600.));
+        let [a, _, c, _] = view.project_model_text(&posed, rect).unwrap();
+        let pointer = a.lerp(c, 0.5);
+        assert_eq!(
+            view.pick_object(pointer, rect, &document),
+            Some(object.id())
+        );
+        let region = Rect::from_center_size(pointer, Vec2::splat(2.));
+        assert_eq!(
+            view.objects_in_selection(rect, region, true, &document),
+            vec![object.id()]
+        );
+    }
+
+    #[test]
+    fn leader_picking_follows_the_visible_spline_and_arrow_outline() {
+        let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("crates/viboceros-io/tests/fixtures/leader-appearance.3dm");
+        let (document, _, _) =
+            viboceros_command::open_3dm_with_named_views(fixture.to_str().unwrap()).unwrap();
+        let spline = document
+            .objects()
+            .find(|object| {
+                matches!(object.geometry(), Geometry::Leader(leader) if leader.text() == "Spline dot")
+            })
+            .unwrap()
+            .id();
+        let view = Viewport::new(ViewKind::Top);
+        let rect = Rect::from_min_size(Pos2::ZERO, Vec2::new(2400., 1600.));
+        let project = |x, y| {
+            let pixel = view
+                .project(Point3::try_new(x, y, 0.).unwrap(), rect)
+                .unwrap();
+            assert!(rect.contains(pixel));
+            pixel
+        };
+        let pick = |x, y| view.pick_object(project(x, y), rect, &document);
+        let crossing = |x, y| {
+            let region = Rect::from_center_size(project(x, y), Vec2::splat(2.0));
+            view.objects_in_selection(rect, region, true, &document)
+        };
+
+        assert_eq!(pick(4., 3.), Some(spline));
+        assert_eq!(pick(0.8, 0.), Some(spline));
+        assert_eq!(pick(17., 6.), None);
+        assert_eq!(pick(-5.5, -4.), None);
+        assert_eq!(crossing(0.8, 0.), vec![spline]);
+        assert!(crossing(-5.5, -4.).is_empty());
+    }
 
     #[test]
     fn excluding_the_first_surface_makes_nested_cutters_pickable_in_filled_views() {
