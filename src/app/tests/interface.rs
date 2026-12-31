@@ -6,6 +6,7 @@ mod drafting;
 mod end_analysis;
 mod navigation;
 mod primitive_prompts;
+mod selection_menu;
 mod selection_paths;
 mod selection_regions;
 mod shortcuts;

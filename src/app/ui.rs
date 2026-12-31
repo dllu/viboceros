@@ -2002,53 +2002,8 @@ impl VibocerosApp {
         if self.update_surface_seam_contact(surface_seam_contact) {
             ui.ctx().request_repaint();
         }
-        let parametric_menu_consumed = self.show_reparameterize_menu(ui, &viewport_outputs);
-        let menu_action = self.show_selection_menu(ui);
-        let mut menu_consumed = parametric_menu_consumed || menu_action.is_some();
-        if let Some(object_id) = menu_action {
-            let choice = self.selection_menu.take().unwrap().choice;
-            if let Some(object_id) = object_id {
-                self.apply_viewport_selection_click(
-                    SelectionClick {
-                        object_id: Some(object_id),
-                        mode: choice.mode,
-                    },
-                    Some((choice.viewport, choice.pointer)),
-                );
-            }
-        } else if let Some(menu) = self.selection_menu.as_mut() {
-            if ui.input(|input| {
-                (!ui.ctx().egui_wants_keyboard_input() && input.key_pressed(egui::Key::Enter))
-                    || input.pointer.secondary_clicked()
-            }) {
-                let click = menu.highlighted_click();
-                let pick = (menu.choice.viewport, menu.choice.pointer);
-                self.selection_menu = None;
-                self.apply_viewport_selection_click(click, Some(pick));
-                menu_consumed = true;
-            } else if ui.input(|input| input.pointer.primary_clicked()) {
-                let pointer = ui.input(|input| input.pointer.interact_pos());
-                let original = pointer.is_some_and(|pointer| {
-                    viewport_outputs.iter().enumerate().any(|(index, output)| {
-                        (output.selection_choice.is_some() || output.selection_click.is_some())
-                            && menu.is_original_pick(index, pointer)
-                    })
-                });
-                if original {
-                    menu.cycle();
-                    menu_consumed = true;
-                } else {
-                    self.selection_menu = None;
-                    menu_consumed = !viewport_outputs.iter().any(|output| {
-                        output.selection_choice.is_some()
-                            || output
-                                .selection_click
-                                .as_ref()
-                                .is_some_and(|click| click.object_id.is_some())
-                    });
-                }
-            }
-        }
+        let menu_consumed = self.show_reparameterize_menu(ui, &viewport_outputs)
+            || self.show_selection_menu(ui, &viewport_outputs);
         let mut handled_action = false;
         if self.update_edge_blend_placement_hover(
             viewport_outputs
@@ -2234,7 +2189,9 @@ impl VibocerosApp {
                 let edge_size_input = output.edge_blend_handle.is_some();
                 let slash_pick = output.sweep_slash_point.is_some_and(|pick| pick.accept);
                 handled_action = self.handle_viewport_action(output);
-                if handled_action && (direction_click || edge_size_input || slash_pick) {
+                if handled_action
+                    && (self.selection_menu.is_some() || direction_click || edge_size_input || slash_pick)
+                {
                     ui.ctx().request_repaint();
                 }
             }

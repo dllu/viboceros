@@ -1,4 +1,4 @@
-//! Object selection clicks, ambiguity menus, and selection regions.
+//! Object selection clicks and selection regions.
 use super::*;
 
 impl VibocerosApp {
@@ -380,66 +380,6 @@ impl VibocerosApp {
             }
             None => {}
         }
-    }
-
-    pub(super) fn show_selection_menu(&mut self, ui: &egui::Ui) -> Option<Option<ObjectId>> {
-        let menu = self.selection_menu.as_ref()?;
-        let mut picked = None;
-        let mut hovered = None;
-        egui::Window::new("Selection Menu")
-            .id(egui::Id::new("viewport_selection_menu"))
-            .fixed_pos(menu.choice.pointer + egui::vec2(12.0, 12.0))
-            .collapsible(false)
-            .resizable(false)
-            .show(ui.ctx(), |ui| {
-                egui::ScrollArea::vertical()
-                    .max_height(260.0)
-                    .show(ui, |ui| {
-                        for (index, id) in menu.choice.object_ids.iter().copied().enumerate() {
-                            let Some(object) = self.document.object(id) else {
-                                continue;
-                            };
-                            let kind = match object.geometry() {
-                                viboceros_document::Geometry::Point(_) => "point",
-                                viboceros_document::Geometry::TextDot(_) => "annotation dot",
-                                viboceros_document::Geometry::Text(_) => "model text",
-                                viboceros_document::Geometry::Leader(_) => "text leader",
-                                viboceros_document::Geometry::PointCloud(_) => "point cloud",
-                                viboceros_document::Geometry::Line(_) => "line",
-                                viboceros_document::Geometry::Circle(_) => "circle",
-                                viboceros_document::Geometry::Arc(_) => "arc",
-                                viboceros_document::Geometry::Ellipse(_) => "ellipse",
-                                viboceros_document::Geometry::Polyline(_) => "polyline",
-                                viboceros_document::Geometry::NurbsCurve(_)
-                                | viboceros_document::Geometry::PolyCurve(_) => "curve",
-                                viboceros_document::Geometry::NurbsSurface(_) => "surface",
-                                viboceros_document::Geometry::Brep(_) => "polysurface",
-                                viboceros_document::Geometry::Mesh(_)
-                                | viboceros_document::Geometry::EmptyMesh => "mesh",
-                                viboceros_document::Geometry::SubD(_) => "SubD",
-                                viboceros_document::Geometry::BlockInstance(_) => "block instance",
-                            };
-                            let label = object.attributes().name().map_or_else(
-                                || format!("{}. {kind}", index + 1),
-                                |name| format!("{}. {name} ({kind})", index + 1),
-                            );
-                            let response = ui.selectable_label(index == menu.highlighted, label);
-                            if response.hovered() {
-                                hovered = Some(index);
-                            }
-                            if response.clicked() {
-                                picked = Some(Some(id));
-                            }
-                        }
-                        if ui.button("None").clicked() {
-                            picked = Some(None);
-                        }
-                    });
-            });
-        if let Some(index) = hovered {
-            self.selection_menu.as_mut().unwrap().highlighted = index;
-        }
-        picked
     }
 
     pub(super) fn apply_selection_window(&mut self, selection: SelectionWindow) {

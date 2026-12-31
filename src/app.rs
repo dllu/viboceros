@@ -230,6 +230,7 @@ mod loft;
 mod match_surface;
 mod prompt_cancel;
 mod selection_input;
+mod selection_menu;
 mod shortcuts;
 mod sidebar;
 mod sweep;

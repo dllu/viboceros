@@ -43,6 +43,7 @@ impl CommandLineState {
 impl VibocerosApp {
     pub(super) fn command_line_idle(&self) -> bool {
         !self.command_file.waiting_for_filename()
+            && self.selection_menu.is_none()
             && self.layer_prompt.is_none()
             && self.direction_session.is_none()
             && self.curve_connect_session.is_none()

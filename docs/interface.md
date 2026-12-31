@@ -50,10 +50,10 @@ NURBS surfaces and B-reps. Tests cover all four views, both insertion orders,
 all three face representations, and sloped/camera-crossing faces against
 independent ray intersections. Point/curve feature priority and wireframe
 capture remain unchanged; general hidden-point/curve rejection is still open.
-Coincident or near-coincident same-rank click hits open a Selection Menu instead
-of silently selecting the first object. The menu lists object names and types;
-click an entry to choose it, click None or press Esc to cancel, click the original
-pick location to cycle, or right-click/press Enter to accept the highlighted entry.
+When several objects tie for a click, the Selection Menu lists their names
+and types. Click an entry to choose it, or click None or press Esc to cancel. Click the
+original pick location or use the up and down arrows to cycle through hits.
+Right-click or press Enter to accept the highlighted entry.
 Clicking another object starts a new pick. The current choice is highlighted in
 the viewport. Shaded faces at distinct depths retain their nearest-face result.
 Moving over an entry changes the highlight. This is a basic choice interface;
