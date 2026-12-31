@@ -11,10 +11,7 @@ fn open_menu() -> (VibocerosApp, egui::Context, Pos2) {
             .unwrap();
     }
     let context = egui::Context::default();
-    // Allow the command panel to settle before projecting the pick.
-    for _ in 0..3 {
-        viewport_frame(&mut app, &context, vec![]);
-    }
+    viewport_frame(&mut app, &context, vec![]);
     let pos = screen_point(&app, point(0., 0., 0.));
     viewport_frame(&mut app, &context, vec![Event::PointerMoved(pos)]);
     viewport_click(&mut app, &context, pos);

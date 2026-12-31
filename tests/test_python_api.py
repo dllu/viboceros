@@ -62,7 +62,9 @@ class PythonApiTests(unittest.TestCase):
         a, b = model.run("Circle 0,0,0 3", "Circle 0,0,6 5").added
         self.assertEqual(model.select(b, a).objects, (b, a))
         model.select()
-        loft = model.run("Loft", Pick(a), Pick(b), ENTER, ENTER)
+        seams = model.run("Loft", Pick(a), Pick(b), ENTER)
+        self.assertIn("seam", seams.prompt.lower())
+        loft = model.run(ENTER, ENTER)
         self.assertFalse(loft.pending)
         self.assertEqual(model.object(loft.added[0]).kind, "brep")
         self.assertEqual(model.run("Undo").deleted, loft.added)
@@ -118,6 +120,34 @@ class PythonApiTests(unittest.TestCase):
             TypeText("Inspection alternate"), WidgetAction("Duplicate definition"),
         )
         self.assertIn("Duplicated definition as 'Inspection alternate'", duplicate.messages)
+
+    def test_shift_pick_at_a_crossing_keeps_the_previous_selection(self):
+        model = self.model
+        _, vertical, other = model.run(
+            "Line -2,0,0 2,0,0", "Line 0,-2,0 0,2,0", "Point 3,1,0",
+        ).added
+        model.command("SetObjectName", "Vertical", select=[vertical])
+        hit = PickPoint((0, 0, 0), view="Top", shift=True)
+        pending = model.run(hit, select=[other])
+        self.assertTrue(pending.pending)
+        self.assertIn("Choose an object", pending.prompt)
+        self.assertEqual(pending.selected, (other,))
+        row = next(w for w in model.widgets() if "Vertical (line)" in (w.label or ""))
+        self.assertTrue(row.enabled)
+        result = model.run(WidgetAction(row))
+        self.assertFalse(result.pending)
+        self.assertCountEqual(result.selected, (other, vertical))
+        self.assertCountEqual(model.run(hit, ESCAPE).selected, result.selected)
+
+    def test_move_accepts_a_menu_choice_immediately_after_the_pick(self):
+        model = self.model
+        _, vertical = model.run("Line -2,0,0 2,0,0", "Line 0,-2,0 0,2,0").added
+        result = model.run(
+            "Move", PickPoint((0, 0, 0), view="Top"), WidgetAction("2. line"),
+            Key("Enter"), (0, 0, 0), (0, 0, 1), select=[],
+        )
+        self.assertFalse(result.pending)
+        self.assertEqual(result.modified, (vertical,))
 
     def test_world_view_pick_and_error_recovery(self):
         model = self.model

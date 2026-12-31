@@ -33,7 +33,14 @@ fn actionable(node: &Node) -> bool {
 
 impl Session {
     fn widget_tree(&mut self) -> Option<TreeUpdate> {
-        self.frame(vec![], egui::Modifiers::NONE).accesskit_update
+        let mut output = self.frame(vec![], egui::Modifiers::NONE);
+        // A new window requests a repaint after its invisible sizing pass.
+        // Its controls are disabled in that pass. Honor one repaint, without
+        // waiting indefinitely for animated widgets to settle.
+        if self.context.has_requested_repaint() {
+            output = self.frame(vec![], egui::Modifiers::NONE);
+        }
+        output.accesskit_update
     }
 
     pub(super) fn widgets(&mut self) -> Value {

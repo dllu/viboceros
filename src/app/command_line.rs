@@ -212,6 +212,8 @@ impl VibocerosApp {
             .map(|session| session.prompt);
         if self.command_line.file_path.is_some() {
             "Path to a 3DM file • Enter to confirm • Esc to cancel"
+        } else if self.selection_menu.is_some() {
+            "Choose an object • ↑/↓ to cycle • Enter to select • Esc to cancel"
         } else if self.end_analysis_pick.is_some() {
             "Pick curves; Enter finishes, Esc cancels"
         } else if self.snap_size_pending.is_some() {
@@ -356,9 +358,13 @@ impl VibocerosApp {
             .resizable(true)
             .default_size(120.0)
             .show(root, |ui| {
+                // Reserve four rows even when empty so logging a command
+                // cannot move the viewport underneath the next pick.
+                let row_height = ui.spacing().interact_size.y + ui.spacing().item_spacing.y;
                 egui::ScrollArea::vertical()
                     .stick_to_bottom(true)
-                    .max_height(82.0)
+                    .auto_shrink([false, false])
+                    .max_height(4.0 * row_height)
                     .show(ui, |ui| {
                         for line in &self.command_log {
                             ui.label(line);

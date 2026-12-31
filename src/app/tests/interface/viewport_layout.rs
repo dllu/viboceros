@@ -1,6 +1,24 @@
 use super::*;
 
 #[test]
+fn growing_command_history_keeps_the_viewports_in_place() {
+    let mut app = test_app();
+    let context = egui::Context::default();
+    let frame = |app: &mut VibocerosApp| {
+        crate::app::tests::circle_preview::viewport_frame(app, &context, vec![]);
+        app.viewports
+            .iter()
+            .map(|view| view.screen_rect().unwrap())
+            .collect::<Vec<_>>()
+    };
+    let initial = frame(&mut app);
+    for i in 0..10 {
+        app.command_log.push_back(format!("Line {i}"));
+        assert_eq!(frame(&mut app), initial);
+    }
+}
+
+#[test]
 fn viewport_tabs_command_controls_visibility_without_interrupting_modeling() {
     let mut app = test_app();
     enter(&mut app, "Line");
