@@ -46,6 +46,7 @@ pub(crate) mod surface_apex;
 pub(crate) mod surface_extrusion;
 pub(crate) use cutting::{CutDraft, CutPlan, CutResult, CuttingPreview};
 mod drafting;
+mod grid;
 mod paraboloid;
 mod pipe;
 mod polyline;

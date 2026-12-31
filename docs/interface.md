@@ -8,9 +8,9 @@ It remains available alongside pending modeling commands; model edits use Undo.
 
 The application opens with Top, Perspective, Front, and Right viewports.
 Each supports wireframe, shaded, and ghosted display, with independent navigation.
-The construction grid uses coarser divisions at wide zoom levels. Grid Snap
-continues to use the configured snap spacing. The first 3DM import into an
-empty document fits the viewports that are already laid out.
+The construction grid keeps its spacing and extent as you zoom. Minor and
+major lines fade independently when they get too close together on screen.
+The first 3DM import into an empty document fits the current viewports.
 Perspective wire segments crossing the camera plane are clipped before GPU
 submission and click/crossing-selection projection, rather than disappearing
 because one endpoint is behind the camera. The shared path covers lines,
@@ -138,9 +138,10 @@ corner/parallel/short-wire selection; see the
 [full 3D point probes](point-snaps.md) and [competition follow-up](mesh-snap-order.md).
 SmartTrack captures local plane-axis alignment from the first picked
 point in every viewport. Grid Snap rounds construction-plane picks at each
-viewport's `SnapSize` spacing, initially one model unit. Grid lines remain one
-unit apart until changed with `Grid MinorLineSpacing=…`; Grid settings also
-control major lines and grid/axis visibility per viewport.
+viewport's `SnapSize` spacing, initially one model unit. The default grid has
+one line per unit, a major line every five units and 70 intervals on each
+side of the origin. To extend it, use `Grid GridLineCount=200`. Grid settings
+also control `MinorLineSpacing`, `MajorLineInterval` and axis visibility.
 Ortho (F8) constrains a viewport pick to the nearest multiple of its configured
 angle from the last picked point, measured in that viewport's construction plane.
 `OrthoAngle 45` changes the increment; the default is 90 degrees. Object snaps
