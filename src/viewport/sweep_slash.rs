@@ -1,4 +1,5 @@
 //! Screen-space rail constraints for Sweep2's slash point getter.
+use super::drafting::clip_drafting_line;
 use super::*;
 
 #[derive(Clone, Copy, Debug)]

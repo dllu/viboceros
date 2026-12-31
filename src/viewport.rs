@@ -12,8 +12,8 @@ use viboceros_document::{
     Document, Geometry, GeometrySnapshot, ObjectAttributes, ObjectId, SelectionMode,
 };
 use viboceros_geometry::{
-    Circle3, CircularArc3, CurveSegment3, Ellipse3, Frame3, GeometryError, NurbsCurve, Point3,
-    PointCloud3, PolyCurve3, Real, Tolerance, TriangleMesh, Vector3,
+    Circle3, CircularArc3, CurveSegment3, Ellipse3, Frame3, GeometryError, NurbsCurve, NurbsSurface,
+    Point3, PointCloud3, PolyCurve3, Real, Tolerance, TriangleMesh, Vector3,
 };
 
 use crate::viewport_gpu::{
@@ -23,7 +23,7 @@ use crate::viewport_gpu::{
 };
 
 #[cfg(test)]
-use viboceros_geometry::{Brep, NurbsSurface, Polyline3};
+use viboceros_geometry::{Brep, Polyline3};
 
 const OSNAP_CAPTURE_PIXELS: f32 = 12.0;
 const SNAP_COLOR: Color32 = Color32::from_rgb(210, 45, 145);
