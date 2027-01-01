@@ -40,6 +40,7 @@ mod rebuild_mesh_tests;
 #[cfg(test)]
 mod rebuild_normals_tests;
 mod reduce_polyline;
+mod sources;
 #[cfg(test)]
 mod sweep_tests;
 #[cfg(test)]
@@ -378,8 +379,17 @@ impl PendingObjectCommand {
             ObjectPromptPhase::Selecting => match self.description.workflow {
                 ObjectSelectionWorkflow::OptionsDuringSelection
                 | ObjectSelectionWorkflow::QuestionOnPreselection { .. } => {
-                    if self.description.filter == ObjectSelectionFilter::Grouped {
+                    if self.description.command == "ExtrudeCrvAlongCrv" {
+                        "Select the profile first, then the path. Enter extrudes, Esc cancels"
+                    } else if sources::continues(self.description.command) {
+                        "Select objects. Enter continues, Esc cancels"
+                    } else if self.description.filter == ObjectSelectionFilter::Grouped {
                         "Select grouped objects or type options; Enter finishes, Esc cancels"
+                    } else if self.description.options.is_empty()
+                        && self.description.choices.is_empty()
+                        && self.description.menus.is_empty()
+                    {
+                        "Select objects. Enter finishes, Esc cancels"
                     } else {
                         "Select objects or type options; Enter finishes, Esc cancels"
                     }
@@ -574,7 +584,9 @@ impl VibocerosApp {
         if let Some(session) = &self.surface_seam_session
             && self.plane_prompt.is_none()
         {
-            return session.selecting().then_some(ObjectSelectionFilter::ClosedSurfaces);
+            return session
+                .selecting()
+                .then_some(ObjectSelectionFilter::ClosedSurfaces);
         }
         if self.picking_curve_extend_boundaries() {
             return Some(ObjectSelectionFilter::Any);
@@ -774,7 +786,10 @@ impl VibocerosApp {
         }
         let description = match self.commands.object_selection_prompt(input) {
             Ok(Some(prompt)) => prompt,
-            Ok(None) => return false,
+            Ok(None) => match self.source_picker(input) {
+                Some(prompt) => prompt,
+                None => return false,
+            },
             Err(error) => {
                 self.push_log(format!("Error: {error}"));
                 self.command_input = input.into();
@@ -966,8 +981,10 @@ impl VibocerosApp {
             "RailRevolve" | "Sweep1" => {
                 if words.iter().skip(1).any(|w| {
                     let name = w.split('=').next().unwrap().trim_start_matches(['_', '-']);
-                    name.eq_ignore_ascii_case("RailName") || name.eq_ignore_ascii_case("RailId")
-                        || (description.command == "Sweep1" && name.eq_ignore_ascii_case("RailEdge"))
+                    name.eq_ignore_ascii_case("RailName")
+                        || name.eq_ignore_ascii_case("RailId")
+                        || (description.command == "Sweep1"
+                            && name.eq_ignore_ascii_case("RailEdge"))
                 }) {
                     1
                 } else {
@@ -1736,17 +1753,29 @@ impl VibocerosApp {
                 }
                 self.object_prompt = Some(pending.clone());
             }
-            if matches!(
-                pending.description.command,
-                "Section"
-                    | "Contour"
-                    | "ExtrudeCrvTapered"
-                    | "ExtrudeSrf"
-                    | "ExtrudeSrfAlongCrv"
-                    | "ExtrudeSrfToPoint"
-                    | "ExtrudeSrfTapered"
-                    | "RailRevolve"
-            ) {
+            if sources::applies(pending.description.command) {
+                // Use the same viewport context as a preselected invocation.
+                // In particular, draft-angle extraction needs the view direction.
+                self.object_prompt = None;
+                if !self.try_execute_command(&command) {
+                    self.object_prompt = Some(pending);
+                }
+                self.command_input.clear();
+                return true;
+            }
+            if sources::continues(pending.description.command)
+                || matches!(
+                    pending.description.command,
+                    "Section"
+                        | "Contour"
+                        | "ExtrudeCrvTapered"
+                        | "ExtrudeSrf"
+                        | "ExtrudeSrfAlongCrv"
+                        | "ExtrudeSrfToPoint"
+                        | "ExtrudeSrfTapered"
+                        | "RailRevolve"
+                )
+            {
                 // Accept the picked sources before starting a point getter;
                 // cancellation otherwise restores the pre-prompt selection.
                 self.object_prompt = None;
