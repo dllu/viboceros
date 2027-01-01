@@ -58,7 +58,7 @@ impl VibocerosApp {
         } else {
             self.command_line.held_mode_key = None;
             let alt = modifiers == egui::Modifiers::ALT;
-            if self.command_line_idle() || (!alt && (focused.is_some() || modifiers.any())) {
+            if !self.has_command_prompt() || (!alt && (focused.is_some() || modifiers.any())) {
                 return false;
             }
             let number = key.name().parse::<usize>().ok().filter(|n| {
@@ -99,10 +99,17 @@ impl VibocerosApp {
     }
 
     pub(in crate::app) fn submit_editor(&mut self) {
+        self.submit_command_text(true);
+    }
+
+    // Headless text accepts complete option tokens, never editor abbreviations.
+    // Use the same response path so a submitted option cannot disable the next key.
+    pub(in crate::app) fn submit_command_text(&mut self, abbreviate: bool) {
         let text = self.command_input.trim();
         if !text.is_empty()
             && let Some(mode) = self.prompt_modes().into_iter().find(|mode| {
-                (text.len() == 1
+                (abbreviate
+                    && text.len() == 1
                     && text.as_bytes()[0].is_ascii_alphabetic()
                     && mode
                         .key

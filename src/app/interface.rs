@@ -270,12 +270,12 @@ impl VibocerosApp {
             && self.group_prompt != Some(group_prompt::GroupPrompt::Target)
     }
 
-    pub(super) fn try_continue_region_selection_option(&mut self, input: &str) -> bool {
-        if self.selection_window_override.is_none()
-            && self.circular_selection.is_none()
-            && self.boundary_selection.is_none()
-            && self.lasso_selection.is_none()
-            && !matches!(
+    pub(super) fn region_selection_active(&self) -> bool {
+        self.selection_window_override.is_some()
+            || self.circular_selection.is_some()
+            || self.boundary_selection.is_some()
+            || self.lasso_selection.is_some()
+            || matches!(
                 self.active_command,
                 Some(
                     InteractiveCommand::SelVolumeSphere { .. }
@@ -284,7 +284,10 @@ impl VibocerosApp {
                         | InteractiveCommand::SelBox { .. }
                 )
             )
-        {
+    }
+
+    pub(super) fn try_continue_region_selection_option(&mut self, input: &str) -> bool {
+        if !self.region_selection_active() {
             return false;
         }
         let name = input

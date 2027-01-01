@@ -41,6 +41,30 @@ pub(super) struct Session {
 }
 
 impl Session {
+    pub(super) fn mode_options(&self) -> Vec<&'static str> {
+        match self.stage {
+            Stage::DirectionMethod => vec!["UseVertexNormals", "UserSelectedDirection"],
+            Stage::Offset => {
+                let mut modes = vec![
+                    "SetBasePoint",
+                    "DirectionMethod",
+                    "DeleteInput",
+                    "Solid",
+                    "BothSides",
+                    "AllowDisjoint",
+                    "DynamicPreview",
+                ];
+                if self.preferences.method == Method::Normals {
+                    modes.extend(["AverageNormals", "Flip", "FlipAll"]);
+                } else {
+                    modes.push("UseVectorLength");
+                }
+                modes
+            }
+            _ => vec![],
+        }
+    }
+
     pub(super) fn preview(&self) -> Option<&Prepared> {
         self.candidate.as_ref()?.1.as_ref().ok()
     }

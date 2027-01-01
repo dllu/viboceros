@@ -38,6 +38,18 @@ pub(super) struct Session {
 }
 
 impl Session {
+    pub(super) fn mode_options(&self) -> &'static [&'static str] {
+        match self.stage {
+            Stage::Direction(Getter::Menu) => {
+                &["Direction", "XAxis", "YAxis", "ZAxis", "Mode", "Spacing"]
+            }
+            Stage::Direction(_) => &["Mode", "Spacing"],
+            Stage::Mode(_) => &["Gap", "Center"],
+            Stage::Spacing { first: None, .. } => &["Automatic"],
+            Stage::Spacing { .. } => &[],
+        }
+    }
+
     pub(super) fn wants_point(&self) -> bool {
         matches!(
             self.stage,

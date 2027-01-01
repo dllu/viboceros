@@ -96,6 +96,53 @@ impl State {
 }
 
 impl Session {
+    pub(super) fn mode_options(&self) -> Vec<&'static str> {
+        if self.slash_picker.is_some() || self.picking.is_some() || self.seam_id_pending {
+            return vec![];
+        }
+        if let Some(editor) = self.seam_editor() {
+            return editor.mode_options().to_vec();
+        }
+        if let Some(name) = self.value {
+            return match name {
+                "Simplify" => vec!["None", "Rebuild", "Refit"],
+                "EdgeContinuity" => vec!["EdgeContinuityA", "EdgeContinuityB"],
+                "EdgeContinuityA" | "EdgeContinuityB" => vec!["Position", "Tangency", "Curvature"],
+                "PreserveEnds" => vec!["StartShape", "EndShape"],
+                "MaintainHeight" | "RefitRails" | "Closed" | "StartShape" | "EndShape" => {
+                    vec!["Yes", "No"]
+                }
+                _ => vec![],
+            };
+        }
+        if !self.state.review {
+            return match self.rail_count() {
+                0 => vec!["ChainEdges"],
+                1 => vec!["ChainEdges", "Undo"],
+                _ if self.closed_rails() => vec!["Undo"],
+                _ => vec!["Point", "Undo"],
+            };
+        }
+        let mut modes = vec![
+            "Simplify",
+            "Rebuild",
+            "Refit",
+            "RefitRails",
+            "MaintainHeight",
+            "AddSlash",
+            "Undo",
+        ];
+        if self.can_match_edges() {
+            modes.extend(["EdgeContinuity", "PreserveEnds"]);
+        }
+        if self.can_close() {
+            modes.push("Closed");
+        } else if !self.closed_rails() {
+            modes.extend(["StartPoint", "EndPoint"]);
+        }
+        modes
+    }
+
     pub(super) fn selecting(&self) -> bool {
         !self.state.review
             && self.state.seams.is_none()

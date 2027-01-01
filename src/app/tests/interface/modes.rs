@@ -409,3 +409,59 @@ fn preselected_objects_get_transform_choices_for_the_current_step() {
     assert!(app.command_hint().contains("second reference"));
     assert!(app.orient_points_session.as_ref().unwrap().options.copy);
 }
+
+#[test]
+fn chain_direction_shortcut_keeps_the_chain_and_changes_its_growth() {
+    let mut app = test_app();
+    let ctx = egui::Context::default();
+    enter(&mut app, "SelChain");
+    press(&mut app, &ctx, Key::D, Modifiers::NONE);
+    assert!(app.prompt_modes().iter().any(|m| m.token == "Forward"));
+    assert!(app.object_prompt.is_none());
+    press(&mut app, &ctx, Key::F, Modifiers::NONE);
+    assert_eq!(
+        app.chain_prompt
+            .as_ref()
+            .unwrap()
+            .session
+            .options()
+            .direction,
+        viboceros_geometry::ChainDirection::Forward
+    );
+    assert!(app.prompt_modes().iter().any(|m| m.token == "Direction"));
+}
+
+#[test]
+fn window_and_volume_selection_keys_update_the_current_picks() {
+    let mut app = test_app();
+    let ctx = egui::Context::default();
+    enter(&mut app, "SelWindow");
+    press(&mut app, &ctx, Key::C, Modifiers::NONE);
+    assert_eq!(
+        app.selection_window_override,
+        Some(RectSelectionMode::Crossing)
+    );
+    press(&mut app, &ctx, Key::Escape, Modifiers::NONE);
+    enter(&mut app, "SelVolumeSphere");
+    type_line(&mut app, &ctx, "1,2,0");
+    press(&mut app, &ctx, Key::W, Modifiers::ALT);
+    let Some(InteractiveCommand::SelVolumeSphere { center, mode }) = app.active_command else {
+        panic!("{:?}", app.command_log);
+    };
+    assert_eq!(mode, RectSelectionMode::Window);
+    assert_eq!(center, Some(point(1., 2., 0.)));
+    assert!(app.command_input.is_empty());
+}
+
+#[test]
+fn every_volume_unit_including_short_names_has_a_distinct_key() {
+    let mut app = test_app();
+    enter(&mut app, "Volume");
+    enter(&mut app, "Units");
+    let modes = app.prompt_modes();
+    assert!(modes.iter().any(|m| m.token == "Mil"));
+    let mut keys = std::collections::HashSet::new();
+    for mode in modes {
+        assert!(keys.insert(mode.key.unwrap()), "{mode:?}");
+    }
+}

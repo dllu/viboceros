@@ -118,6 +118,73 @@ pub(super) struct Session {
     pub(super) chain_auto: bool,
 }
 impl Session {
+    pub(super) fn mode_options(&self) -> Vec<&'static str> {
+        if self.seam_id_pending || self.alignment.is_some() {
+            return vec![];
+        }
+        if let Some(editor) = self.seam_editor() {
+            return editor.mode_options().to_vec();
+        }
+        if let Some(pick) = self.picking {
+            return match pick {
+                Pick::AxisStart | Pick::AxisEnd(_) => vec!["Automatic"],
+                Pick::Pole(_) => vec![],
+            };
+        }
+        if let Some(key) = self.value {
+            return match key {
+                "Style" | "FrameStyle"
+                    if self
+                        .state
+                        .rail
+                        .as_ref()
+                        .is_some_and(Rail::supports_alignment) =>
+                {
+                    vec!["Freeform", "Roadlike", "AlignWithSurface"]
+                }
+                "Style" | "FrameStyle" => vec!["Freeform", "Roadlike"],
+                "Closed" | "UntrimmedMiters" | "RefitRail" => vec!["Yes", "No"],
+                "ShapeBlending" => vec!["Local", "Global"],
+                "Simplify" => vec!["None", "Rebuild", "Refit"],
+                _ => vec!["Undo"],
+            };
+        }
+        if self.awaiting_rail() {
+            return vec!["ChainEdges"];
+        }
+        if self.state.stage.reviewing() {
+            let mut modes = vec![
+                "Style",
+                "SetAxis",
+                "ShapeBlending",
+                "UntrimmedMiters",
+                "RefitRail",
+                "Simplify",
+                "AlignCrossSections",
+                "Undo",
+            ];
+            if self.can_close() {
+                modes.push("Closed");
+            }
+            return modes;
+        }
+        if matches!(self.state.stage, ProfileStage::PointEndPicked) {
+            return vec!["StartPoint", "EndPoint", "Undo"];
+        }
+        if self.state.options.parameters.is_some() && self.state.rail.is_none() {
+            return vec!["Undo"];
+        }
+        vec![
+            "Point",
+            "StartPoint",
+            "EndPoint",
+            "RefitRail",
+            "Style",
+            "SetAxis",
+            "Undo",
+        ]
+    }
+
     pub(super) fn selecting(&self) -> bool {
         self.picking.is_none()
             && self.value.is_none()

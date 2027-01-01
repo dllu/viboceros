@@ -14,6 +14,38 @@ pub(super) struct Prompt {
     pub(super) subcurves: crate::app::uv_subcurve_input::SubcurveInputs,
 }
 impl Prompt {
+    pub(super) fn mode_options(&self) -> Vec<&'static str> {
+        if self.subcurves.pending.is_some() {
+            return vec![];
+        }
+        let mut modes = vec![if self.selecting() {
+            "SubCrv"
+        } else {
+            "AllRegions"
+        }];
+        modes.extend(
+            ["DeleteInput=None", "DeleteInput=All", "DeleteInput=Used"]
+                .into_iter()
+                .filter(|name| !name.ends_with(self.options.delete_input.token())),
+        );
+        modes.push(if self.options.combine {
+            "CombineRegions=No"
+        } else {
+            "CombineRegions=Yes"
+        });
+        modes.push(if self.options.output.token() == "Curves" {
+            "Output=Surfaces"
+        } else {
+            "Output=Curves"
+        });
+        modes.push(if self.options.simplify {
+            "SimplifyCurves=No"
+        } else {
+            "SimplifyCurves=Yes"
+        });
+        modes
+    }
+
     pub(super) fn subcurve_hover(&self) -> Option<f64> {
         self.subcurves.pending.as_ref()?.hover_parameter
     }

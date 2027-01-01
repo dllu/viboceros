@@ -31,6 +31,33 @@ pub(super) struct Prompt {
     purpose: Purpose,
 }
 impl Prompt {
+    pub(super) fn mode_options(&self) -> Vec<&'static str> {
+        if self.session.choosing_branch() {
+            return vec![];
+        }
+        if let Some(name) = &self.pending {
+            return match name.to_ascii_lowercase().as_str() {
+                "chaincontinuity" => vec!["Position", "Tangency", "Curvature"],
+                "direction" => vec!["Forward", "Backward", "Both"],
+                "autochain" => vec!["Yes", "No"],
+                _ => vec![],
+            };
+        }
+        let mut modes = vec![
+            "ChainContinuity",
+            "Direction",
+            "GapTolerance",
+            "AngleTolerance",
+        ];
+        if self.sweep_rail() {
+            modes.push("AutoChain");
+        }
+        if self.session.has_seed() {
+            modes.extend(["Undo", "Next", "All"]);
+        }
+        modes
+    }
+
     fn new(session: Session, purpose: Purpose) -> Self {
         Self {
             session,
@@ -93,6 +120,15 @@ impl Prompt {
     }
 
     pub(super) fn hint(&self) -> &'static str {
+        if let Some(name) = &self.pending {
+            return match name.to_ascii_lowercase().as_str() {
+                "chaincontinuity" => "Choose chain continuity",
+                "direction" => "Choose chain direction",
+                "gaptolerance" => "Enter the maximum gap distance",
+                "angletolerance" => "Enter the angle tolerance in degrees",
+                _ => "Choose whether to follow connected edges automatically",
+            };
+        }
         if self.session.choosing_branch() {
             "Select a branch to follow, or Enter to confirm the preview; Esc cancels"
         } else if self.sweep_rail() {
@@ -455,6 +491,22 @@ impl VibocerosApp {
             self.command_input.clear();
             return true;
         }
+        // Direction is also a standalone command alias. Resolve the active
+        // chain's options before deciding whether to abandon its picks.
+        if p.pending.is_none()
+            && [
+                "ChainContinuity",
+                "Direction",
+                "GapTolerance",
+                "AngleTolerance",
+            ]
+            .iter()
+            .any(|n| input.eq_ignore_ascii_case(n))
+        {
+            p.pending = Some(input.to_owned());
+            self.command_input.clear();
+            return true;
+        }
         if p.pending.is_none()
             && input
                 .split_whitespace()
@@ -467,19 +519,6 @@ impl VibocerosApp {
         }
         let combined = p.pending.take().map(|name| format!("{name}={input}"));
         let input = combined.as_deref().unwrap_or(input);
-        if [
-            "ChainContinuity",
-            "Direction",
-            "GapTolerance",
-            "AngleTolerance",
-        ]
-        .iter()
-        .any(|n| input.eq_ignore_ascii_case(n))
-        {
-            p.pending = Some(input.to_owned());
-            self.command_input.clear();
-            return true;
-        }
         let document = p.document_mut(&mut self.edge_blend_edit, &mut self.document);
         let result = if input.eq_ignore_ascii_case("Undo") {
             p.session.undo(document)

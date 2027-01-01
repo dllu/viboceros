@@ -20,6 +20,15 @@ pub(super) struct Session {
 }
 
 impl Session {
+    pub(super) fn mode_options(&self) -> &'static [&'static str] {
+        match self.getter {
+            Some(Getter::Arcs) => &["Arc", "Line"],
+            Some(Getter::OtherCurves) => &["Line", "Smooth"],
+            Some(Getter::ObjectId) => &[],
+            None => &["Join", "ExtendArcsBy", "ExtendOtherCurvesBy", "SubCrv"],
+        }
+    }
+
     pub(super) fn hint(&self) -> &'static str {
         match self.getter {
             Some(Getter::Arcs) => "Extend arcs by Arc or Line",

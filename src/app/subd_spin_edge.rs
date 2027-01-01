@@ -10,6 +10,14 @@ pub(super) struct Prompt {
     pub scene: Document,
 }
 impl Prompt {
+    pub(super) fn mode_options(&self) -> &'static [&'static str] {
+        if self.session.last_target().is_some() {
+            &["Direction", "SpinEdgeAgain", "Undo"]
+        } else {
+            &["Direction"]
+        }
+    }
+
     fn refresh(&mut self, document: &Document) -> Result<(), viboceros_command::CommandError> {
         self.session.validate(document)?;
         let mut scene = document.clone();

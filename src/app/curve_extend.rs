@@ -89,6 +89,32 @@ pub(super) struct Session {
 }
 
 impl Session {
+    pub(super) fn mode_options(&self) -> Vec<&'static str> {
+        match self.getter {
+            Some(Getter::Type) => return vec!["Natural", "Arc", "Line", "Smooth"],
+            Some(Getter::Join) => return vec!["Merge", "Yes", "No"],
+            Some(_) => return vec![],
+            None => (),
+        }
+        let mut modes = vec!["Type", "Join", "ExtensionLength"];
+        match self.step {
+            Step::Source if self.typed_source.is_some() => modes.extend(["Start", "End"]),
+            Step::End(..) => match self.prefs.options.style {
+                Style::Arc => modes.extend(["Center", "ToPoint"]),
+                Style::Smooth => modes.push("ToPoint"),
+                _ => (),
+            },
+            _ => (),
+        }
+        if !matches!(self.step, Step::Boundaries) {
+            if self.command == Command::Dynamic {
+                modes.push("ToBoundary");
+            }
+            modes.push("Undo");
+        }
+        modes
+    }
+
     pub(super) fn hint(&self) -> &'static str {
         if let Some(getter) = self.getter {
             return match getter {

@@ -30,6 +30,10 @@ impl Options {
     }
 
     pub(super) fn selection(&mut self, pending: &PendingObjectCommand) {
+        if pending.special_selection.is_some() {
+            self.add(&["SelAll", "SelNone"]);
+            return;
+        }
         let desc = &pending.description;
         match pending.phase {
             Phase::MenuChoice { menu, choice } => {

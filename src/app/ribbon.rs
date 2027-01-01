@@ -7,7 +7,7 @@ use viboceros_geometry::{Curve3, NurbsCurve};
 mod input;
 mod portion;
 mod preview;
-pub(super) use input::Getter;
+pub(super) use input::{Getter, modes};
 
 struct Portion {
     reference: CapturedCurve,
@@ -30,6 +30,10 @@ pub(super) struct Session {
     preview: preview::Preview,
 }
 impl Session {
+    pub(super) fn mode_options(&self) -> &'static [&'static str] {
+        modes(self.menu, self.options.loose)
+    }
+
     pub(super) fn hint(&self) -> &'static str {
         match self.menu {
             Some(getter) => getter.hint(),

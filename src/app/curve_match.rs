@@ -27,6 +27,24 @@ pub(super) struct Session {
 }
 
 impl Session {
+    pub(super) fn mode_options(&self) -> &'static [&'static str] {
+        if self.object_id_pending || self.guide.is_some() || self.picks.is_empty() {
+            return &[];
+        }
+        match self.menu {
+            Some(Menu::MatchTo) => &["CurveEnd", "PickPoint"],
+            Some(Menu::Mode) => &["Position", "Tangency", "Curvature"],
+            Some(Menu::Preserve) => &["Nothing", "Position", "Tangency", "Curvature"],
+            Some(Menu::Join) => &["None", "Join", "Merge"],
+            None if !self.ready() => &["SurfaceEdge", "MatchTo"],
+            None => match self.match_to {
+                MatchTo::CurveEnd => &["Mode", "PreserveOtherEnd", "Join", "AverageCurves"],
+                MatchTo::PickPoint => &["Mode", "PreserveOtherEnd"],
+                MatchTo::SurfaceEdge => &["Mode", "PreserveOtherEnd", "PerpendicularToEdge"],
+            },
+        }
+    }
+
     fn ready(&self) -> bool {
         self.picks.len() == 2
     }

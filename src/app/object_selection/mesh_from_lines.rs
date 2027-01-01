@@ -26,6 +26,13 @@ pub(in crate::app) struct Session {
     tolerance: viboceros_geometry::Tolerance,
 }
 impl Session {
+    pub(in crate::app) fn mode_options(&self) -> &'static [&'static str] {
+        match self.value {
+            Some(Value::Layer) => &["Current"],
+            Some(Value::Sides) => &[],
+            None => &["MaxSidesPerFace", "DeleteInput", "OutputLayer"],
+        }
+    }
     pub(super) fn label(&self) -> &'static str {
         match self.value {
             Some(Value::Sides) => "MaxSidesPerFace",

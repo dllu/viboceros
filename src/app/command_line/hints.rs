@@ -29,18 +29,28 @@ impl VibocerosApp {
         } else if let Some(state) = self.circular_selection {
             match state {
                 CircularSelectionState::PickCenter(_) => "Pick the center of the selection circle",
-                CircularSelectionState::PickRadius {..} => "Pick a point on the selection circle",
+                CircularSelectionState::PickRadius { .. } => "Pick a point on the selection circle",
             }
         } else if self.boundary_selection.is_some() {
             "Select a closed boundary curve"
         } else if self.lasso_selection.is_some() {
             "Drag around the objects to select"
         } else if let Some(fence) = &self.fence_selection {
-            if fence.curve_pick { "Select a fence curve" } else { "Pick points along the fence • Enter to finish" }
+            if fence.curve_pick {
+                "Select a fence curve"
+            } else {
+                "Pick points along the fence • Enter to finish"
+            }
         } else if let Some(prompt) = &self.merge_face_prompt {
-            if prompt.first.is_some() { "Pick another face on the same object" } else { "Pick a face to merge" }
+            if prompt.first.is_some() {
+                "Pick another face on the same object"
+            } else {
+                "Pick a face to merge"
+            }
         } else if let Some(prompt) = &self.layer_prompt {
-            if let Some(action) = &prompt.operation { return format!("Layer {action} • Enter a layer name"); }
+            if let Some(action) = &prompt.operation {
+                return format!("Layer {action} • Enter a layer name");
+            }
             "Choose a layer operation • Enter to finish"
         } else if self.end_analysis_pick.is_some() {
             "Pick curves; Enter finishes, Esc cancels"
@@ -48,8 +58,8 @@ impl VibocerosApp {
             "Enter a positive grid snap spacing; Enter or Esc cancels"
         } else if self.zoom_factor_pending.is_some() {
             "Enter a positive factor; Enter or Esc cancels"
-        } else if self.plane_prompt.is_some() {
-            "Define the construction plane; Esc returns to the previous prompt"
+        } else if let Some(plane) = &self.plane_prompt {
+            plane.message()
         } else if self.use_extrusions_prompt {
             "Extrusion or Polysurface; Enter accepts, Esc cancels"
         } else if self.remember_copy_prompt {
@@ -74,11 +84,7 @@ impl VibocerosApp {
         } else if let Some(p) = &self.reparameterize_prompt {
             p.hint()
         } else if let Some(p) = &self.curve_boolean_prompt {
-            if p.selecting() {
-                "Select curves; Enter continues, Esc cancels"
-            } else {
-                "Pick regions or AllRegions; DeleteInput / CombineRegions / Output / SimplifyCurves; Enter accepts, Esc cancels"
-            }
+            return p.hint();
         } else if let Some(p) = self
             .curve_connect_session
             .as_ref()
@@ -176,10 +182,14 @@ impl VibocerosApp {
             return self.construction_hint(command);
         } else {
             "Type a command • Tab to complete • ↑ for history"
-        }.to_owned()
+        }
+        .to_owned()
     }
 
     fn construction_hint(&self, command: Cmd) -> String {
+        if let Some(s) = &self.face_create_session {
+            return s.hint();
+        }
         if let Some(s) = &self.orient_points_session {
             return s.hint();
         }

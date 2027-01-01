@@ -36,6 +36,29 @@ fn is_all_option_word(word: &str) -> bool {
 }
 
 impl PlanePrompt {
+    pub(super) fn mode_options(&self) -> &'static [&'static str] {
+        use PlanePromptKind::*;
+        match self.kind {
+            Origin | AllOrigin if self.origin_options_available => &[
+                "World",
+                "View",
+                "Object",
+                "Curve",
+                "Surface",
+                "3Point",
+                "Through",
+                "Rotate",
+                "Elevation",
+                "All",
+            ],
+            Origin | AllOrigin | Through | ThroughAll => &["All"],
+            World => &["Top", "Bottom", "Left", "Right", "Front", "Back"],
+            ThreePoint if self.points.len() == 1 => &["Vertical", "ZAxis"],
+            SurfaceOrigin => &["Flip", "IgnoreTrims"],
+            _ => &[],
+        }
+    }
+
     pub(super) fn requests_point(&self) -> bool {
         !matches!(
             self.kind,
@@ -64,7 +87,7 @@ impl PlanePrompt {
                 .flatten()
         })
     }
-    fn message(&self) -> &'static str {
+    pub(super) fn message(&self) -> &'static str {
         match (self.kind, self.points.len()) {
             (PlanePromptKind::Origin, _) => {
                 "CPlane: pick a new origin (Enter keeps the current origin)"
@@ -721,6 +744,17 @@ impl VibocerosApp {
             }
         }
         let prompt = self.plane_prompt.as_ref().unwrap();
+        if prompt.origin_options_available
+            && matches!(
+                prompt.kind,
+                PlanePromptKind::Origin | PlanePromptKind::AllOrigin
+            )
+            && ["3Point", "Through", "Rotate", "Elevation"]
+                .iter()
+                .any(|name| name.eq_ignore_ascii_case(input.trim_start_matches('_')))
+        {
+            return self.try_run_plane_command(&format!("CPlane {input}"));
+        }
         if prompt.kind == PlanePromptKind::World {
             if input.is_empty() || input == "!" {
                 self.cancel_plane_prompt();

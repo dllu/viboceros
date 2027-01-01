@@ -15,6 +15,11 @@ any options that do not fit. For a tangent from a known point, start `Line`,
 press `T` then `P`, enter the start point, and click the curve near the desired
 contact. To switch to a three-point circle, start `Circle` and press `Alt+3`.
 
+You can start `ExtrudeCrv`, `Revolve`, `DupEdge` and many other commands before
+selecting objects. Pick eligible sources and press Enter to continue. For example,
+start `ExtrudeCrv`, select curves, press Enter, pick the direction base, then
+press `B` for BothSides and pick the direction target. Esc cancels the picker.
+
 Plain digits and the `R` and `W` coordinate prefixes remain available for typing.
 Click the input field to type a full option or command. A partial response keeps
 shortcuts inactive until you submit or clear it. Scripts still use full tokens.

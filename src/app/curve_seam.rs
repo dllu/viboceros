@@ -153,6 +153,14 @@ pub(super) struct Editor {
 }
 
 impl Editor {
+    pub(super) fn mode_options(&self) -> &'static [&'static str] {
+        if self.flipping {
+            &[]
+        } else {
+            &["Flip", "Automatic", "Natural", "SnapToKnots"]
+        }
+    }
+
     fn empty(snap_to_knots: bool) -> Self {
         Self {
             seams: Vec::new(),
@@ -461,6 +469,14 @@ pub(super) struct Session {
 }
 
 impl Session {
+    pub(super) fn mode_options(&self) -> &'static [&'static str] {
+        if self.id_pending || self.selecting() {
+            &[]
+        } else {
+            self.editor.mode_options()
+        }
+    }
+
     pub(super) fn selecting(&self) -> bool {
         self.editor.seams.is_empty()
     }

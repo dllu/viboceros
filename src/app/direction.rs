@@ -14,6 +14,18 @@ pub(super) struct Session {
 }
 
 impl Session {
+    pub(super) fn mode_options(&self) -> &'static [&'static str] {
+        if self.choosing_mode {
+            &["FlipNormal", "FlipU", "FlipV", "SwapUV"]
+        } else if self.curves_or_meshes() {
+            &["Flip", "FlipAll"]
+        } else {
+            &[
+                "Flip", "UReverse", "VReverse", "SwapUV", "FlipAll", "Mode", "NextMode",
+            ]
+        }
+    }
+
     pub(super) fn overlay(&self) -> Overlay<'_> {
         Overlay {
             edits: &self.edits,
@@ -21,13 +33,16 @@ impl Session {
             markers: &self.markers,
         }
     }
+    fn curves_or_meshes(&self) -> bool {
+        self.edits.geometries().all(|(_, geometry)| {
+            geometry.curve_ref().is_some()
+                || matches!(geometry, Geometry::Mesh(_) | Geometry::SubD(_))
+        })
+    }
     pub(super) fn hint(&self) -> &'static str {
         if self.choosing_mode {
             "Mode: FlipNormal / FlipU / FlipV / SwapUV; Esc discards edits"
-        } else if self.edits.geometries().all(|(_, geometry)| {
-            geometry.curve_ref().is_some()
-                || matches!(geometry, Geometry::Mesh(_) | Geometry::SubD(_))
-        }) {
+        } else if self.curves_or_meshes() {
             "Click to flip direction; Flip / FlipAll; Enter accepts, Esc discards edits"
         } else {
             "Click to edit direction; Flip / UReverse / VReverse / SwapUV / FlipAll / Mode / NextMode; Enter accepts, Esc discards edits"

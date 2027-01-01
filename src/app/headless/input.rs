@@ -303,7 +303,7 @@ impl Session {
 
     fn submit(&mut self, text: String) {
         self.app.command_input = text;
-        self.app.run_command();
+        self.app.submit_command_text(false);
         while self.app.drain_command_file() {}
     }
 

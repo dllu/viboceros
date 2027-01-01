@@ -213,6 +213,19 @@ pub(super) struct Prompt {
     surface_constraint_input: bool,
 }
 impl Prompt {
+    pub(super) fn mode_options(&self) -> &'static [&'static str] {
+        if !matches!(
+            self.kind,
+            Kind::Control | Kind::InsertControl | Kind::SoftEdit | Kind::SoftSurface
+        ) && self.selecting()
+            && !self.shortening
+        {
+            &["SubCrv"]
+        } else {
+            &[]
+        }
+    }
+
     pub(super) fn scene(&self) -> Option<&Document> {
         self.scene.as_ref()
     }

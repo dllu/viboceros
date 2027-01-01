@@ -20,6 +20,53 @@ pub(super) struct Session {
     boundaries: Vec<(usize, [Point3; 2])>,
 }
 impl Session {
+    pub(super) fn mode_options(&self) -> Vec<&'static str> {
+        if self.append_pick {
+            return vec![];
+        }
+        match self.value {
+            Some("Mode") => return vec!["SingleFace", "MultipleFaces"],
+            Some("Output") => return vec!["Mesh", "SubD"],
+            Some("PolygonType") => return vec!["Triangle", "Quad", "Ngon"],
+            Some("Interpolated") => return vec!["Yes", "No"],
+            Some(_) => return vec![],
+            None => (),
+        }
+        let mut modes = vec![
+            "Output",
+            "PolygonType",
+            "Mode",
+            "FromEdge",
+            "Chain",
+            "InPlane",
+            "WeldAngle",
+        ];
+        if self.preferences.output == solver::Output::SubD {
+            modes.push("Interpolated");
+        }
+        if self
+            .draft
+            .as_ref()
+            .is_some_and(|d| d.face_count() > 0 || !d.points.is_empty())
+        {
+            modes.push("Undo");
+        } else {
+            modes.push("Append");
+        }
+        modes
+    }
+
+    pub(super) fn hint(&self) -> String {
+        if let Some(value) = self.value {
+            format!("Enter {value}")
+        } else if self.append_pick {
+            "Select a mesh or SubD to append".into()
+        } else if self.boundary_pick() {
+            "Select a boundary edge".into()
+        } else {
+            "Pick a corner. Enter ends the chain".into()
+        }
+    }
     pub(super) fn boundary_pick(&self) -> bool {
         !self.append_pick && self.draft.as_ref().is_none_or(solver::Draft::waiting_edge)
     }

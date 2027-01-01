@@ -14,6 +14,34 @@ pub(in crate::app) enum Getter {
     Tolerance,
 }
 
+pub(in crate::app) fn modes(getter: Option<Getter>, loose: bool) -> &'static [&'static str] {
+    match getter {
+        Some(Getter::Corner) => &["Sharp", "Round", "Smooth", "Chamfer", "None"],
+        Some(Getter::OutputLayer) => &["Current", "Input"],
+        Some(Getter::Tolerance) => &["Default"],
+        Some(_) => &[],
+        None if loose => &[
+            "Distance",
+            "ThroughPoint",
+            "Loose",
+            "BothSides",
+            "InCPlane",
+            "OutputLayer",
+        ],
+        None => &[
+            "Distance",
+            "ThroughPoint",
+            "Loose",
+            "Corner",
+            "Trim",
+            "BothSides",
+            "InCPlane",
+            "OutputLayer",
+            "Tolerance",
+        ],
+    }
+}
+
 impl Getter {
     pub(in crate::app) fn name(self) -> &'static str {
         match self {
@@ -47,7 +75,7 @@ impl Getter {
 }
 
 impl VibocerosApp {
-    pub(super) fn ribbon_source_getter(&self) -> Option<Getter> {
+    pub(in crate::app) fn ribbon_source_getter(&self) -> Option<Getter> {
         match self.object_prompt.as_ref()?.phase {
             ObjectPromptPhase::RibbonValue(getter) => Some(getter),
             _ => None,

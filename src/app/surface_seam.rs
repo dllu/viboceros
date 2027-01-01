@@ -69,6 +69,20 @@ pub(super) struct Session {
 }
 
 impl Session {
+    pub(super) fn mode_options(&self) -> &'static [&'static str] {
+        match (&self.adjustment, self.getter) {
+            (Some(_), Some(Getter::Direction)) => &["U", "V", "Both"],
+            (Some(a), None) if a.can_change_direction() => {
+                if a.mode == Direction::Both {
+                    &["Direction"]
+                } else {
+                    &["Direction", "Toggle"]
+                }
+            }
+            _ => &[],
+        }
+    }
+
     pub(super) fn selecting(&self) -> bool {
         self.adjustment.is_none()
     }
