@@ -203,11 +203,7 @@ impl VibocerosApp {
         self.start_circle_around();
         true
     }
-    pub(super) fn circle_around_prompt(&mut self) {
-        let Some(s) = &self.circle_around_session else {
-            return;
-        };
-        let center = s.input.map(Input::center);
+    pub(super) fn circle_around_hint(&self, s: &Session) -> String {
         let polygon_prompt = self
             .polygon_session
             .as_ref()
@@ -215,7 +211,7 @@ impl VibocerosApp {
             .map(|session| session.input)
             .filter(|input| input.pending_count() || s.curve.is_some())
             .map(viboceros_command::polygon::Input::prompt);
-        let prompt = if let Some(prompt) = polygon_prompt {
+        if let Some(prompt) = polygon_prompt {
             prompt
         } else if s.curve.is_none() {
             "select curve or surface edge".into()
@@ -248,7 +244,15 @@ impl VibocerosApp {
             }
         } else {
             "center on curve".into()
+        }
+    }
+
+    pub(super) fn circle_around_prompt(&mut self) {
+        let Some(s) = &self.circle_around_session else {
+            return;
         };
+        let center = s.input.map(Input::center);
+        let prompt = self.circle_around_hint(s);
         self.active_command = Some(match s.owner {
             Owner::Circle => InteractiveCommand::CircleAround { center },
             Owner::Maelstrom(options) => InteractiveCommand::Maelstrom {

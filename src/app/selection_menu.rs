@@ -96,7 +96,25 @@ impl VibocerosApp {
             let count = menu.choice.object_ids.len();
             menu.highlighted = (menu.highlighted + count - 1) % count;
         }
-        let mut picked = None;
+        let mut picked = ui.input(|input| {
+            if !keyboard {
+                return None;
+            }
+            input.events.iter().find_map(|event| {
+                let egui::Event::Key {
+                    key,
+                    modifiers,
+                    pressed: true,
+                    repeat: false,
+                    ..
+                } = event
+                else {
+                    return None;
+                };
+                let index = key.name().parse::<usize>().ok()?.checked_sub(1)?;
+                (modifiers.is_none() && index < menu.choice.object_ids.len()).then_some(Some(index))
+            })
+        });
         let mut hovered = None;
         egui::Window::new("Selection Menu")
             .id(egui::Id::new("viewport_selection_menu"))

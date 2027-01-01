@@ -3,8 +3,38 @@ use super::*;
 use viboceros_command::spiral_input::{Axis, Input, Kind, Numeric, Slot};
 pub(super) struct Session {
     pub(super) input: Input,
-    pending: Option<&'static str>,
+    pub(super) pending: Option<&'static str>,
     pub(super) cursor: Option<Point3>,
+}
+impl Session {
+    pub(super) fn hint(&self) -> String {
+        let o = self.input.options();
+        let scale = if o.diameter { 2. } else { 1. };
+        self.pending
+            .map(str::to_owned)
+            .unwrap_or_else(|| match self.input.slot() {
+                Slot::Rail => "select rail curve or surface edge".to_owned(),
+                Slot::Start if self.input.axis() == Axis::Flat => {
+                    "center of flat spiral".to_owned()
+                }
+                Slot::Start if self.input.kind() == Kind::Helix => {
+                    "start of axis (Vertical, AroundCurve)".to_owned()
+                }
+                Slot::Start => "start of axis (Vertical, Flat, AroundCurve)".to_owned(),
+                Slot::End => "end of axis".to_owned(),
+                Slot::StartRadius => format!(
+                    "{} and start point <{}>; number locks size, then pick direction",
+                    if o.diameter { "diameter" } else { "radius" },
+                    self.input.radius_value() * scale
+                ),
+                Slot::EndRadius => format!(
+                    "second {} <{}>; Enter accepts this value",
+                    if o.diameter { "diameter" } else { "radius" },
+                    o.end_radius * scale
+                ),
+                Slot::Complete => "complete".to_owned(),
+            })
+    }
 }
 impl VibocerosApp {
     pub(super) fn try_start_spiral(&mut self, text: &str) -> bool {
@@ -36,30 +66,7 @@ impl VibocerosApp {
             return;
         };
         let o = s.input.options();
-        let scale = if o.diameter { 2. } else { 1. };
-        let phase = s
-            .pending
-            .map(str::to_owned)
-            .unwrap_or_else(|| match s.input.slot() {
-                Slot::Rail => "select rail curve or surface edge".to_owned(),
-                Slot::Start if s.input.axis() == Axis::Flat => "center of flat spiral".to_owned(),
-                Slot::Start if s.input.kind() == Kind::Helix => {
-                    "start of axis (Vertical, AroundCurve)".to_owned()
-                }
-                Slot::Start => "start of axis (Vertical, Flat, AroundCurve)".to_owned(),
-                Slot::End => "end of axis".to_owned(),
-                Slot::StartRadius => format!(
-                    "{} and start point <{}>; number locks size, then pick direction",
-                    if o.diameter { "diameter" } else { "radius" },
-                    s.input.radius_value() * scale
-                ),
-                Slot::EndRadius => format!(
-                    "second {} <{}>; Enter accepts this value",
-                    if o.diameter { "diameter" } else { "radius" },
-                    o.end_radius * scale
-                ),
-                Slot::Complete => "complete".to_owned(),
-            });
+        let phase = s.hint();
         self.active_command = Some(InteractiveCommand::Spiral {
             kind: s.input.kind(),
             anchor: s.input.anchor(),

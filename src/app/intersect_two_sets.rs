@@ -134,6 +134,27 @@ impl TwoSetsPrompt {
             ObjectSelectionFilter::Parametric
         }
     }
+    pub(super) fn mode_options(&self) -> &'static [&'static str] {
+        if self.uv_subcurves.pending.is_some() || self.plane_getter().is_some() {
+            return &[];
+        }
+        if self.curve_extraction.is_some() || self.curve_deviation.is_some() {
+            return &["SubCrv"];
+        }
+        if self
+            .projection
+            .as_ref()
+            .is_some_and(|p| !p.custom_requested && !p.is_iplane())
+        {
+            return if self.first.is_some() {
+                &["IP"]
+            } else {
+                &["SubCrv"]
+            };
+        }
+        &[]
+    }
+
     pub(super) fn hint(&self) -> &'static str {
         if self.curve_extraction.is_some() {
             if self.name() == "ExtractPt" {

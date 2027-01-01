@@ -158,7 +158,7 @@ impl VibocerosApp {
             });
         }
         self.command_input.clear();
-        self.command_focus_requested = true;
+        self.command_focus_requested = false;
         self.push_log(prompt.message().into());
     }
 
@@ -166,7 +166,7 @@ impl VibocerosApp {
         if let Some(session) = self.set_view_prompt.take() {
             session.restore(self);
             self.command_input.clear();
-            self.command_focus_requested = true;
+            self.command_focus_requested = false;
             self.push_log("SetView canceled; previous command retained".into());
         }
     }
@@ -206,7 +206,7 @@ impl VibocerosApp {
             Ok(SetViewAnswer::Command(command)) => {
                 self.apply_interface_command(command);
                 self.command_input.clear();
-                self.command_focus_requested = true;
+                self.command_focus_requested = false;
             }
             Err(error) => {
                 // Rhino's option input admits transparent view commands. In
@@ -240,25 +240,5 @@ impl VibocerosApp {
             }
         }
         true
-    }
-
-    pub(super) fn show_set_view_choices(&mut self, ui: &mut egui::Ui) {
-        if !self.set_view_options_active() {
-            return;
-        }
-        let prompt = self.set_view_prompt.as_ref().unwrap().prompt;
-        let mut chosen = None;
-        ui.horizontal_wrapped(|ui| {
-            ui.small("SetView:");
-            for &choice in prompt.choices() {
-                if ui.button(choice).clicked() {
-                    chosen = Some(choice);
-                }
-            }
-        });
-        if let Some(choice) = chosen {
-            self.command_input = choice.into();
-            self.run_command();
-        }
     }
 }

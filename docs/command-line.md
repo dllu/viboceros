@@ -9,6 +9,16 @@ come first, followed by substrings, ordered-letter matches (for example `mshsph`
 for `MeshSphere`), and small spelling corrections. Completion inserts text and
 never executes a command.
 
+During a command, click an option above the input field or press its highlighted
+key with the viewport active. The choices change with each step. **More** shows
+any options that do not fit. For a tangent from a known point, start `Line`,
+press `T` then `P`, enter the start point, and click the curve near the desired
+contact. To switch to a three-point circle, start `Circle` and press `Alt+3`.
+
+Plain digits and the `R` and `W` coordinate prefixes remain available for typing.
+Click the input field to type a full option or command. A partial response keeps
+shortcuts inactive until you submit or clear it. Scripts still use full tokens.
+
 Up recalls the last submitted command; further Up/Down presses browse history.
 Down past the newest entry restores the text you were writing. Editing a recalled
 command creates a new draft. Up also works from a viewport. These shortcuts do

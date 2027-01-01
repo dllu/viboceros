@@ -468,7 +468,7 @@ fn choices_frame(
             events,
             ..Default::default()
         },
-        |ui| app.show_set_view_choices(ui),
+        |ui| app.show_prompt_actions(ui),
     )
 }
 

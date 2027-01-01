@@ -5,6 +5,49 @@ use viboceros_drafting::PointInput;
 use viboceros_geometry::{LengthUnitSystem, Tolerance};
 
 impl Input {
+    pub fn available_options(&self) -> &'static [&'static str] {
+        if self.first.is_none() {
+            return &["PersistentClose"];
+        }
+        if matches!(
+            self.next,
+            Next::Direction | Next::ThroughPoint | Next::Center
+        ) {
+            return &["Undo"];
+        }
+        match (self.preferences.mode, self.segments.len()) {
+            (Mode::Arc, 0 | 1) => &[
+                "Mode=Line",
+                "Undo",
+                "Direction",
+                "ThroughPoint",
+                "Center",
+                "Helpers",
+                "PersistentClose",
+            ],
+            (Mode::Arc, _) => &[
+                "Mode=Line",
+                "Undo",
+                "Close",
+                "Direction",
+                "ThroughPoint",
+                "Center",
+                "Helpers",
+                "PersistentClose",
+            ],
+            (Mode::Line, 0) => &["Mode=Arc", "Undo", "Helpers", "PersistentClose"],
+            (Mode::Line, 1) => &["Mode=Arc", "Undo", "Length", "Helpers", "PersistentClose"],
+            (Mode::Line, _) => &[
+                "Mode=Arc",
+                "Undo",
+                "Close",
+                "Length",
+                "Helpers",
+                "PersistentClose",
+            ],
+        }
+    }
+
     pub fn prompt(&self) -> String {
         let close = if self.preferences.persistent_close {
             "Yes"

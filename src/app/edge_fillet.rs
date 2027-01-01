@@ -39,6 +39,39 @@ impl Prompt {
     pub(super) fn name(self) -> &'static str {
         self.kind.command()
     }
+    pub(super) fn mode_options(self, app: &VibocerosApp) -> Vec<&'static str> {
+        if app.picking_edge_blend_edit()
+            || app.picking_edge_blend_faces()
+            || app.edge_handle_operation_hint(self).is_some()
+        {
+            return vec![];
+        }
+        if self.size_input.is_some() {
+            return vec!["FromCurve", "FromTwoPoints"];
+        }
+        let mut modes = if self.adjusting {
+            let mut modes = vec![
+                "SelectEdges",
+                "SetAll",
+                "AddHandle",
+                "CopyHandle",
+                "LinkHandles",
+            ];
+            if app.has_added_edge_handles() {
+                modes.push("RemoveHandle");
+            }
+            modes
+        } else {
+            let mut modes = vec!["ChainEdges", "FaceEdges", self.next_option()];
+            if app.edge_blend_edit.is_none() {
+                modes.extend(["Edit", "PreviousEdgeSelection"]);
+            }
+            modes
+        };
+        modes.extend(["Preview", "TrimAndJoin", self.show_option()]);
+        modes
+    }
+
     fn parameter(self) -> &'static str {
         if matches!(self.kind, Kind::Chamfer(_)) {
             "Distance"

@@ -4,7 +4,45 @@ use viboceros_command::catenary_input::{Input, Mode, Slot};
 
 pub(super) struct Session {
     pub(super) input: Input,
-    pending: Option<&'static str>,
+    pub(super) pending: Option<&'static str>,
+}
+impl Session {
+    pub(super) fn hint(&self) -> String {
+        let o = self.input.options();
+        match self.pending {
+            Some("Mode") => "mode: ThroughPoint, Length, Parameter or Apex".to_owned(),
+            Some("PointCount") => "number of output points".to_owned(),
+            _ => match self.input.slot() {
+                Slot::Start => "start of catenary".to_owned(),
+                Slot::End => "end of catenary".to_owned(),
+                Slot::Axis => {
+                    "axis direction from start; Enter accepts the default arrow".to_owned()
+                }
+                Slot::Constraint => match o.mode {
+                    Mode::ThroughPoint => {
+                        if self.input.enter_cancels() {
+                            "point on catenary".to_owned()
+                        } else {
+                            "point on catenary; Enter puts the apex at the end".to_owned()
+                        }
+                    }
+                    Mode::Apex => "apex height".to_owned(),
+                    Mode::Length | Mode::Parameter => format!(
+                        "{}{}; type a value or pick its distance from start",
+                        if o.mode == Mode::Length {
+                            "length"
+                        } else {
+                            "parameter"
+                        },
+                        self.input
+                            .scalar_default()
+                            .map_or_else(String::new, |n| format!(" <{n}>"))
+                    ),
+                },
+                Slot::Complete => "complete".to_owned(),
+            },
+        }
+    }
 }
 impl VibocerosApp {
     pub(super) fn try_start_catenary(&mut self, text: &str) -> bool {
@@ -36,39 +74,7 @@ impl VibocerosApp {
             return;
         };
         let o = s.input.options();
-        let prompt = match s.pending {
-            Some("Mode") => "mode: ThroughPoint, Length, Parameter or Apex".to_owned(),
-            Some("PointCount") => "number of output points".to_owned(),
-            _ => match s.input.slot() {
-                Slot::Start => "start of catenary".to_owned(),
-                Slot::End => "end of catenary".to_owned(),
-                Slot::Axis => {
-                    "axis direction from start; Enter accepts the default arrow".to_owned()
-                }
-                Slot::Constraint => match o.mode {
-                    Mode::ThroughPoint => {
-                        if s.input.enter_cancels() {
-                            "point on catenary".to_owned()
-                        } else {
-                            "point on catenary; Enter puts the apex at the end".to_owned()
-                        }
-                    }
-                    Mode::Apex => "apex height".to_owned(),
-                    Mode::Length | Mode::Parameter => format!(
-                        "{}{}; type a value or pick its distance from start",
-                        if o.mode == Mode::Length {
-                            "length"
-                        } else {
-                            "parameter"
-                        },
-                        s.input
-                            .scalar_default()
-                            .map_or_else(String::new, |n| format!(" <{n}>"))
-                    ),
-                },
-                Slot::Complete => "complete".to_owned(),
-            },
-        };
+        let prompt = s.hint();
         self.active_command = Some(InteractiveCommand::Catenary {
             anchor: s.input.anchor(),
         });

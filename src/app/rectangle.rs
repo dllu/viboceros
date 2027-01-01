@@ -5,6 +5,7 @@ use viboceros_command::{
     rectangle_input::{RectangleDefinition, RectangleInput},
 };
 
+#[derive(Clone)]
 pub(super) struct InputSession {
     pub(super) input: RectangleInput,
     curve: Option<CapturedCurve>,

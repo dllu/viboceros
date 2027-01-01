@@ -121,6 +121,19 @@ class PythonApiTests(unittest.TestCase):
         )
         self.assertIn("Duplicated definition as 'Inspection alternate'", duplicate.messages)
 
+    def test_tangent_mode_key_and_point_button_share_one_interactive_command(self):
+        model = self.model
+        response = model.run("Circle 0,0,0 2.5", "Line", Key("T"))
+        self.assertIn("start on a curve", response.prompt)
+        result = model.run(
+            WidgetAction("Point P"), (5, 0, 0), PickPoint((1.5, 2, 0), view="Top"),
+        )
+        self.assertFalse(result.pending)
+        line, = result.added
+        lower, upper = model.object(line).bounds
+        self.assertAlmostEqual(lower[0], 1.25)
+        self.assertAlmostEqual(upper[1], 1.25 * 3 ** 0.5)
+
     def test_shift_pick_at_a_crossing_keeps_the_previous_selection(self):
         model = self.model
         _, vertical, other = model.run(

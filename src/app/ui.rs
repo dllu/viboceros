@@ -102,7 +102,10 @@ impl VibocerosApp {
         if self.drain_command_file() {
             ui.ctx().request_repaint();
         }
-        self.capture_global_command_typing(ui);
+        self.handle_mode_shortcut(ui);
+        if self.selection_menu.is_none() {
+            self.capture_global_command_typing(ui);
+        }
         if self.selection_menu.is_none()
             && self
                 .reparameterize_prompt
@@ -114,7 +117,7 @@ impl VibocerosApp {
                 command_line::consume_exact_key(input, egui::Modifiers::NONE, egui::Key::Enter)
             })
         {
-            self.run_command();
+            self.submit_editor();
         }
         if self.active_command.is_none()
             && self.curve_connect_session.is_none()

@@ -10,7 +10,7 @@ pub(super) mod tests;
 #[cfg(test)]
 mod truncated_tests;
 pub(super) struct Session {
-    input: Input,
+    pub(super) input: Input,
     group: HistoryGroup,
     tolerance: Tolerance,
     preview: Vec<NurbsCurve>,

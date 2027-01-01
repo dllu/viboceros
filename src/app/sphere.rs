@@ -83,7 +83,7 @@ impl Output {
         Some(Ok(()))
     }
 
-    fn pending_prompt(self) -> Option<String> {
+    pub(super) fn pending_prompt(self) -> Option<String> {
         match self {
             Self::Mesh {
                 topology,

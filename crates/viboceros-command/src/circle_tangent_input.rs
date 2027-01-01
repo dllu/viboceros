@@ -90,6 +90,17 @@ impl Input {
         self.from_first = false;
         self.radius_pending = false;
     }
+    pub fn available_options(&self) -> &'static [&'static str] {
+        if self.radius_pending || self.point {
+            return &[];
+        }
+        match self.picks.as_slice() {
+            [Pick::Curve { .. }] if !self.from_first => &["Point", "FromFirstPoint"],
+            [Pick::Curve { .. }, Pick::Curve { .. }] => &["Point", "Radius"],
+            _ => &["Point"],
+        }
+    }
+
     pub fn prompt(&self) -> String {
         if self.radius_pending {
             return format!("Radius <{}>", self.preferences.radius);

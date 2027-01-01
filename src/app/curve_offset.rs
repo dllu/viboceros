@@ -113,7 +113,41 @@ impl Session {
             && sources::all_current(document, self.sources.iter().filter(|s| !s.whole))
     }
 
-    fn prompt(&self) -> String {
+    pub(super) fn mode_options(&self) -> Vec<&'static str> {
+        match self.menu {
+            Some(OptionName::Corner) => return vec!["Sharp", "Round", "Smooth", "Chamfer", "None"],
+            Some(OptionName::Tolerance) => return vec!["Default"],
+            Some(OptionName::Cap) => return vec!["None", "Flat", "Round"],
+            Some(OptionName::OutputLayer) => return vec!["Current", "Input"],
+            Some(_) => return vec![],
+            None => (),
+        }
+        let mut modes = vec!["Distance", "Loose"];
+        if !self.settings.loose {
+            modes.push("Corner");
+        }
+        if self.kind == Kind::Multiple {
+            modes.push("OffsetCount");
+        } else {
+            if !self.settings.through {
+                modes.push("ThroughPoint");
+            }
+            if !self.settings.both_sides {
+                modes.push("BothSides");
+            }
+            if !self.settings.loose {
+                modes.extend(["Trim", "Tolerance"]);
+            }
+            modes.extend(["InCPlane", "Cap"]);
+        }
+        modes.push("OutputLayer");
+        if self.selecting.is_some() {
+            modes.push("SubCrv");
+        }
+        modes
+    }
+
+    pub(super) fn prompt(&self) -> String {
         match self.menu {
             Some(OptionName::Distance) if self.distance_start.is_some() => {
                 format!("Second distance point <{}>", self.settings.distance)

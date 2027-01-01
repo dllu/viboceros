@@ -4,6 +4,7 @@ use viboceros_command::interface::{self, InterfaceCommand, SwitchAction, Viewpor
 mod command_state;
 mod drafting;
 mod end_analysis;
+mod modes;
 mod navigation;
 mod primitive_prompts;
 mod selection_menu;

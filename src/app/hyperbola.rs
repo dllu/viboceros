@@ -3,7 +3,35 @@ use super::*;
 use viboceros_command::hyperbola::{Coefficient, Construction, Input, Slot};
 pub(super) struct Session {
     pub(super) input: Input,
-    pending: Option<Coefficient>,
+    pub(super) pending: Option<Coefficient>,
+}
+impl Session {
+    pub(super) fn hint(&self) -> String {
+        let o = self.input.options();
+        let phase = match self.input.slot() {
+            Slot::Center => "center",
+            Slot::FirstFocus => "first focus",
+            Slot::SecondFocus => "second focus",
+            Slot::Focus => "focus",
+            Slot::Vertex => "vertex",
+            Slot::Direction => "direction",
+            Slot::End => "end",
+            Slot::Complete => "complete",
+        };
+        self.pending.map_or_else(
+            || phase.to_owned(),
+            |key| {
+                format!(
+                    "new {} coefficient <{}>",
+                    key.name(),
+                    match key {
+                        Coefficient::A => o.a,
+                        Coefficient::B => o.b,
+                    }
+                )
+            },
+        )
+    }
 }
 impl VibocerosApp {
     pub(super) fn try_start_hyperbola(&mut self, text: &str) -> bool {
@@ -35,29 +63,7 @@ impl VibocerosApp {
             return;
         };
         let o = s.input.options();
-        let phase = match s.input.slot() {
-            Slot::Center => "center",
-            Slot::FirstFocus => "first focus",
-            Slot::SecondFocus => "second focus",
-            Slot::Focus => "focus",
-            Slot::Vertex => "vertex",
-            Slot::Direction => "direction",
-            Slot::End => "end",
-            Slot::Complete => "complete",
-        };
-        let phase = s.pending.map_or_else(
-            || phase.to_owned(),
-            |key| {
-                format!(
-                    "new {} coefficient <{}>",
-                    key.name(),
-                    match key {
-                        Coefficient::A => o.a,
-                        Coefficient::B => o.b,
-                    }
-                )
-            },
-        );
+        let phase = s.hint();
         let options = if s.input.point_count() < 2 && s.input.construction() == Construction::Center
         {
             "; FromCoefficient, FromFoci, FromVertex".to_owned()

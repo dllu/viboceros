@@ -3,7 +3,7 @@ use super::*;
 
 pub(super) struct Prompt {
     batch: viboceros_document::HistoryBatch,
-    operation: Option<String>,
+    pub(super) operation: Option<String>,
 }
 impl VibocerosApp {
     pub(super) fn start_layer_prompt(&mut self, input: &str) -> bool {

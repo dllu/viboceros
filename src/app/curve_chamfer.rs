@@ -19,6 +19,21 @@ pub(super) struct Session {
     pub pointer: Option<egui::Pos2>,
 }
 impl Session {
+    pub(super) fn mode_options(&self) -> &'static [&'static str] {
+        if self.pending.is_some() {
+            &[]
+        } else if self.options.trim {
+            &[
+                "Distances",
+                "Join",
+                "Trim",
+                "ExtendArcsBy",
+                "ExtendOtherCurvesBy",
+            ]
+        } else {
+            &["Distances", "Trim"]
+        }
+    }
     pub(super) fn selecting(&self) -> bool {
         self.pending.is_none() && self.picks.len() < 2
     }

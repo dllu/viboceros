@@ -72,6 +72,58 @@ impl Prompt {
             && self.review.is_none()
     }
 
+    pub(super) fn mode_options(&self) -> Vec<&'static str> {
+        if self.picking.is_some()
+            || self.profile_id_pending
+            || self.seam_id_pending
+            || self.seams.is_some()
+            || self.review.as_ref().is_some_and(|r| r.aligning)
+        {
+            return vec![];
+        }
+        let options = self.state.options;
+        let has_pole = options.ends.start.is_some() || options.ends.end.is_some();
+        match self.value {
+            Some("Type") => {
+                let mut styles = vec!["Normal", "Loose", "Tight", "Straight"];
+                if !has_pole {
+                    styles.push("Uniform");
+                }
+                return styles;
+            }
+            Some("Simplify") => return vec!["None", "Rebuild", "Refit"],
+            Some("Closed" | "SplitAtTangents") => return vec!["Yes", "No"],
+            Some(_) => return vec![],
+            None => (),
+        }
+        let mut modes = Vec::new();
+        if self.selecting() {
+            if !options.closed
+                && options.style != LoftStyle::Uniform
+                && (options.ends.start.is_none() || !self.state.sources.is_empty())
+                && options.ends.end.is_none()
+            {
+                modes.push("Point");
+            }
+            if !self.state.sources.is_empty() || has_pole {
+                modes.push("Undo");
+            }
+        } else if self.review.is_some() {
+            modes.push("AlignCurves");
+        }
+        modes.extend([
+            "Type",
+            "Simplify",
+            "RebuildCount",
+            "RefitTolerance",
+            "SplitAtTangents",
+        ]);
+        if !has_pole {
+            modes.push("Closed");
+        }
+        modes
+    }
+
     pub(super) fn hint(&self) -> &'static str {
         match (self.picking, self.value) {
             (Some(End::Start), _) => "Pick the start point of the loft (Esc cancels)",

@@ -246,17 +246,10 @@ impl Session {
     }
 
     fn pending(&self) -> bool {
-        !self.app.command_file_child_idle()
-            || self.app.command_file.is_active()
-            || self.app.command_line.file_path.is_some()
-            || self.app.selection_menu.is_some()
-            || self.app.block_session.is_some()
-            || self.app.subcurve_prompt.is_some()
-            || self.app.length_choices.is_some()
-            || self.app.length_units_pending
+        self.app.has_command_prompt()
     }
 
-    fn prompt(&self) -> Option<&str> {
+    fn prompt(&self) -> Option<String> {
         self.pending().then(|| self.app.command_hint())
     }
 

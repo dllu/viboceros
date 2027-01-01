@@ -145,6 +145,58 @@ fn mode_option(
     solver::rectangle_option(&mut rectangle.input, word)
 }
 impl Session {
+    pub(super) fn hint(&self) -> String {
+        if let Some((axis, count)) = axes(self.kind)
+            .iter()
+            .copied()
+            .zip(self.counts)
+            .find(|&(axis, _)| self.value == Some(axis))
+        {
+            format!("{axis} <{count}>")
+        } else if self.base.is_some() && self.diagonal.is_some() {
+            "height point".to_owned()
+        } else if let Some(base) = self.base {
+            format!(
+                "height or point <{}>; Esc cancels",
+                solver::default_height(base).unwrap_or(0.)
+            )
+        } else if let Some(mode) = self.diagonal {
+            let prompt = if mode.frame.is_some() {
+                "opposite diagonal corner"
+            } else if mode.cube {
+                "first cube corner"
+            } else {
+                "first diagonal corner (Cube)"
+            };
+            prompt.to_owned()
+        } else {
+            format!("{}; Esc cancels", self.rectangle_prompt())
+        }
+    }
+
+    pub(super) fn count_options(&self) -> &'static [&'static str] {
+        if self.value.is_none() && self.can_set_counts() {
+            axes(self.kind)
+        } else {
+            &[]
+        }
+    }
+
+    fn can_set_counts(&self) -> bool {
+        self.building_rectangle()
+            && self.rectangle.input.anchor().is_none()
+            && (self.kind == Kind::MeshPlane || self.rectangle.cursor_curve().is_none())
+    }
+
+    pub(super) fn accepts_mode(&self, word: &str) -> bool {
+        if self.base.is_some() || self.setting_count() || self.rectangle.cursor_curve().is_some() {
+            return false;
+        }
+        let mut rectangle = self.rectangle.clone();
+        let mut diagonal = self.diagonal;
+        mode_option(self.kind, &mut rectangle, &mut diagonal, word)
+    }
+
     pub(super) fn building_rectangle(&self) -> bool {
         self.base.is_none() && self.diagonal.is_none()
     }
@@ -367,32 +419,7 @@ impl VibocerosApp {
             .map(|b| b.corners[0])
             .or_else(|| s.diagonal.and_then(|mode| mode.frame.map(Frame3::origin)))
             .or(s.rectangle.input.anchor());
-        let message = if let Some((axis, count)) = axes(s.kind)
-            .iter()
-            .copied()
-            .zip(s.counts)
-            .find(|&(axis, _)| s.value == Some(axis))
-        {
-            format!("{name}: {axis} <{count}>")
-        } else if s.base.is_some() && s.diagonal.is_some() {
-            format!("{name}: height point")
-        } else if let Some(base) = s.base {
-            format!(
-                "{name}: height or point <{}>; Esc cancels",
-                solver::default_height(base).unwrap_or(0.)
-            )
-        } else if let Some(mode) = s.diagonal {
-            let prompt = if mode.frame.is_some() {
-                "opposite diagonal corner"
-            } else if mode.cube {
-                "first cube corner"
-            } else {
-                "first diagonal corner (Cube)"
-            };
-            format!("{name}: {prompt}")
-        } else {
-            format!("{name}: {}; Esc cancels", s.rectangle_prompt())
-        };
+        let message = format!("{name}: {}", s.hint());
         self.drafting_plane = if let Some(base) = s.base {
             solver::base_plane(base)
                 .and_then(|p| {
@@ -659,10 +686,7 @@ impl VibocerosApp {
             self.accept_rectangle_primitive_point(point);
             return true;
         }
-        if s.building_rectangle()
-            && s.rectangle.input.anchor().is_none()
-            && (s.kind == Kind::MeshPlane || s.rectangle.cursor_curve().is_none())
-        {
+        if s.can_set_counts() {
             if s.kind == Kind::MeshPlane
                 && s.value.is_some()
                 && (word.is_empty() || word.eq_ignore_ascii_case("Enter"))

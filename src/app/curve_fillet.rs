@@ -19,6 +19,32 @@ pub(super) struct Session {
 }
 
 impl Session {
+    pub(super) fn mode_options(&self) -> &'static [&'static str] {
+        match self.pending {
+            Some("ExtendArcsBy") => &["Arc", "Line"],
+            Some("ExtendOtherCurvesBy") => &["Line", "Smooth"],
+            Some(_) => &[],
+            None => match (self.options.trim, self.selecting()) {
+                (true, true) => &[
+                    "Radius",
+                    "Trim",
+                    "Join",
+                    "Dynamic",
+                    "ExtendArcsBy",
+                    "ExtendOtherCurvesBy",
+                ],
+                (true, false) => &[
+                    "Radius",
+                    "Trim",
+                    "Join",
+                    "ExtendArcsBy",
+                    "ExtendOtherCurvesBy",
+                ],
+                (false, true) => &["Radius", "Trim", "Dynamic"],
+                (false, false) => &["Radius", "Trim"],
+            },
+        }
+    }
     pub(super) fn selecting(&self) -> bool {
         self.picks.len() < 2 && self.pending.is_none()
     }

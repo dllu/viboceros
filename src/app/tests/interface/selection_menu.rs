@@ -259,3 +259,26 @@ fn tangent_curve_and_brep_edges_can_be_chosen_independently() {
         .unwrap();
     assert!(contact.distance_to(point(4., 0., 2.)).unwrap() < 1e-6);
 }
+
+#[test]
+fn number_keys_choose_a_menu_row_without_typing_into_the_command() {
+    let (mut app, context, _) = open_menu();
+    let second = app.selection_menu.as_ref().unwrap().choice.object_ids[1];
+    for (code, text) in [(Key::Num9, "9"), (Key::Num2, "2")] {
+        viewport_frame(
+            &mut app,
+            &context,
+            vec![
+                key(code, Modifiers::NONE, true, false),
+                Event::Text(text.into()),
+                key(code, Modifiers::NONE, false, false),
+            ],
+        );
+        assert!(app.command_input.is_empty());
+        assert_eq!(app.selection_menu.is_some(), text == "9");
+    }
+    assert_eq!(
+        app.document.selected_object_ids().collect::<Vec<_>>(),
+        [second]
+    );
+}

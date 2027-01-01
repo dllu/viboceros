@@ -1,5 +1,19 @@
 use super::*;
 impl Input {
+    pub fn available_options(&self) -> &'static [&'static str] {
+        match self.stage {
+            Stage::Curve if self.on_curve => &[],
+            Stage::Curve if self.both => &["Point", "PointOnCurve", "2Curves", "BothSides=No"],
+            Stage::Curve => &["Point", "PointOnCurve", "2Curves", "BothSides"],
+            Stage::FreeStart | Stage::CurveBase if self.both => &["BothSides=No"],
+            Stage::FreeStart | Stage::CurveBase => &["BothSides"],
+            Stage::Endpoint if self.fixed || self.end_point => &[],
+            Stage::Endpoint if self.guides.is_empty() => &["Point"],
+            Stage::Endpoint => &["Point", "FromFirstPoint"],
+            _ => &[],
+        }
+    }
+
     pub fn prompt(&self) -> &'static str {
         match self.stage {
             Stage::Curve if self.on_curve => "select a curve for the start point",

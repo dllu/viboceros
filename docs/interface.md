@@ -53,7 +53,11 @@ capture remain unchanged; general hidden-point/curve rejection is still open.
 When several objects tie for a click, the Selection Menu lists their names
 and types. Click an entry to choose it, or click None or press Esc to cancel. Click the
 original pick location or use the up and down arrows to cycle through hits.
-Right-click or press Enter to accept the highlighted entry.
+Right-click or press Enter to accept the highlighted entry. Press a number
+from 1 to 9 to choose that row directly. For tangent, perpendicular, and extension
+picks, each eligible curve or surface edge has its own entry. Moving to the menu
+preserves the original contact. If that source changes, becomes hidden, or is
+locked, pick again.
 Clicking another object starts a new pick. The current choice is highlighted in
 the viewport. Shaded faces at distinct depths retain their nearest-face result.
 Moving over an entry changes the highlight. This is a basic choice interface;

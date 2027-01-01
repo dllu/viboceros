@@ -7,7 +7,7 @@ use viboceros_geometry::{Circle3, NurbsCurve, Tolerance};
 #[cfg(test)]
 mod tests;
 pub(super) struct Session {
-    input: Input,
+    pub(super) input: Input,
     group: HistoryGroup,
     tolerance: Tolerance,
     fit_pending: bool,

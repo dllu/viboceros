@@ -4,7 +4,26 @@ use viboceros_command::parabola::{Input, Kind, Slot};
 
 pub(super) struct Session {
     pub(super) input: Input,
-    pending: Option<&'static str>,
+    pub(super) pending: Option<&'static str>,
+}
+impl Session {
+    pub(super) fn hint(&self) -> &'static str {
+        let slot = match self.input.slot() {
+            Slot::Focus => "focus",
+            Slot::Vertex => "vertex",
+            Slot::AxisDirection => "opening direction",
+            Slot::Start => "start",
+            Slot::End => "end",
+            Slot::ThroughPoint => "through point",
+            Slot::OpeningDirection => "opening direction",
+            Slot::Complete => "complete",
+        };
+        match self.pending {
+            Some("Mode") => "mode: Focus, ThroughPoint, Vertex",
+            Some("PickOrder") => "pick order: Default, EndsFirst, EndsLast",
+            _ => slot,
+        }
+    }
 }
 impl VibocerosApp {
     pub(super) fn try_start_parabola(&mut self, text: &str) -> bool {
@@ -34,16 +53,7 @@ impl VibocerosApp {
             return;
         };
         let options = s.input.options();
-        let slot = match s.input.slot() {
-            Slot::Focus => "focus",
-            Slot::Vertex => "vertex",
-            Slot::AxisDirection => "opening direction",
-            Slot::Start => "start",
-            Slot::End => "end",
-            Slot::ThroughPoint => "through point",
-            Slot::OpeningDirection => "opening direction",
-            Slot::Complete => "complete",
-        };
+        let slot = s.hint();
         self.active_command = Some(InteractiveCommand::Parabola {
             kind: s.input.kind(),
             anchor: s.input.anchor(),
@@ -68,11 +78,6 @@ impl VibocerosApp {
             format!("Mode={:?}", options.mode)
         } else {
             String::new()
-        };
-        let slot = match s.pending {
-            Some("Mode") => "mode: Focus, ThroughPoint, Vertex",
-            Some("PickOrder") => "pick order: Default, EndsFirst, EndsLast",
-            _ => slot,
         };
         let mode = if mode.is_empty() {
             mode

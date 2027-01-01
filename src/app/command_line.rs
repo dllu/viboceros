@@ -1,7 +1,9 @@
 //! Command editing, completion, and recall, independent of modeling state.
 use super::*;
 mod completion;
+mod hints;
 mod history;
+mod modes;
 pub(super) use completion::available_commands;
 #[cfg(test)]
 pub(super) use completion::command_completions;
@@ -13,6 +15,8 @@ pub(super) fn input_id() -> egui::Id {
 #[derive(Default)]
 pub(super) struct CommandLineState {
     history: history::History,
+    responding: bool,
+    held_mode_key: Option<egui::Key>,
     completion: completion::CompletionState,
     completion_cursor: Option<usize>,
     pub(super) file_path: Option<shortcuts::FileAction>,
@@ -41,6 +45,17 @@ impl CommandLineState {
 }
 
 impl VibocerosApp {
+    pub(super) fn has_command_prompt(&self) -> bool {
+        !self.command_file_child_idle()
+            || self.command_file.is_active()
+            || self.command_line.file_path.is_some()
+            || self.selection_menu.is_some()
+            || self.block_session.is_some()
+            || self.subcurve_prompt.is_some()
+            || self.length_choices.is_some()
+            || self.length_units_pending
+    }
+
     pub(super) fn command_line_idle(&self) -> bool {
         !self.command_file.waiting_for_filename()
             && self.selection_menu.is_none()
@@ -89,7 +104,10 @@ impl VibocerosApp {
     }
 
     pub(super) fn remember_command_input(&mut self, input: &str) {
-        if self.command_file.is_dispatching() || self.command_file.waiting_for_filename() {
+        if self.command_line.responding
+            || self.command_file.is_dispatching()
+            || self.command_file.waiting_for_filename()
+        {
             return;
         }
         if input.is_empty() {
@@ -204,155 +222,6 @@ impl VibocerosApp {
         }
     }
 
-    pub(super) fn command_hint(&self) -> &str {
-        let set_view_prompt = self
-            .set_view_prompt
-            .as_ref()
-            .filter(|_| self.set_view_options_active())
-            .map(|session| session.prompt);
-        if self.command_line.file_path.is_some() {
-            "Path to a 3DM file • Enter to confirm • Esc to cancel"
-        } else if self.selection_menu.is_some() {
-            "Choose an object • ↑/↓ to cycle • Enter to select • Esc to cancel"
-        } else if self.end_analysis_pick.is_some() {
-            "Pick curves; Enter finishes, Esc cancels"
-        } else if self.snap_size_pending.is_some() {
-            "Enter a positive grid snap spacing; Enter or Esc cancels"
-        } else if self.zoom_factor_pending.is_some() {
-            "Enter a positive factor; Enter or Esc cancels"
-        } else if self.plane_prompt.is_some() {
-            "Define the construction plane; Esc returns to the previous prompt"
-        } else if self.use_extrusions_prompt {
-            "Extrusion or Polysurface; Enter accepts, Esc cancels"
-        } else if self.remember_copy_prompt {
-            "Yes or No; Enter accepts, Esc cancels"
-        } else if self.edge_zoom_prompt.is_some() {
-            "All, Current, Next, Previous or Mark; Enter or Esc ends"
-        } else if let Some(prompt) = set_view_prompt {
-            prompt.message()
-        } else if self.distance_units_prompt {
-            "Enter a Distance unit name or Model_Units"
-        } else if let Some(hint) = self
-            .nested_measurement_hint()
-            .or_else(|| self.surface_apex_hint())
-        {
-            hint
-        } else if let Some(p) = &self.select_uv_prompt {
-            p.hint()
-        } else if let Some(p) = &self.refinement_prompt {
-            p.hint()
-        } else if let Some(p) = &self.direction_session {
-            p.hint()
-        } else if let Some(p) = &self.reparameterize_prompt {
-            p.hint()
-        } else if let Some(p) = &self.curve_boolean_prompt {
-            if p.selecting() {
-                "Select curves; Enter continues, Esc cancels"
-            } else {
-                "Pick regions or AllRegions; DeleteInput / CombineRegions / Output / SimplifyCurves; Enter accepts, Esc cancels"
-            }
-        } else if let Some(p) = self
-            .curve_connect_session
-            .as_ref()
-            .filter(|_| self.subcurve_prompt.is_none())
-        {
-            p.hint()
-        } else if let Some(p) = &self.curve_extend_session {
-            p.hint()
-        } else if let Some(p) = &self.curve_match_session {
-            p.hint()
-        } else if let Some(p) = &self.curve_seam_session {
-            p.hint()
-        } else if let Some(p) = &self.surface_seam_session {
-            p.hint()
-        } else if let Some(p) = &self.curve_chamfer_session {
-            p.hint()
-        } else if let Some(p) = &self.distribute_session {
-            p.hint()
-        } else if let Some(p) = &self.offset_mesh_session {
-            p.hint()
-        } else if let Some(p) = &self.offset_surface_session {
-            p.hint()
-        } else if let Some(p) = &self.ribbon_session {
-            p.hint()
-        } else if let Some(p) = &self.curve_fillet_session {
-            p.hint()
-        } else if let Some(p) = &self.fillet_surface_prompt {
-            p.hint()
-        } else if let Some(p) = &self.blend_surface_prompt {
-            p.hint()
-        } else if let Some(p) = self.chain_prompt.as_ref().filter(|p| p.sweep_rail()) {
-            p.hint()
-        } else if let Some(p) = &self.sweep_session {
-            p.hint()
-        } else if let Some(p) = &self.sweep_two_rails {
-            p.hint()
-        } else if let Some(p) = &self.loft_prompt {
-            p.hint()
-        } else if let Some(p) = &self.tween_surfaces_prompt {
-            p.hint()
-        } else if let Some(p) = self.shell_prompt {
-            if p.awaiting_thickness {
-                "Shell thickness; Enter a distance with optional units"
-            } else {
-                "Select faces to remove; Thickness / DeleteInput; Enter applies, Esc cancels"
-            }
-        } else if let Some(prompt) = &self.surface_path_prompt {
-            prompt.hint()
-        } else if self.planar_boolean_prompt.is_some() {
-            "Pick a planar surface; Esc cancels"
-        } else if let Some(prompt) = &self.boolean_two_prompt {
-            if prompt.cycling() {
-                "Click for next result; Enter accepts, Esc cancels"
-            } else {
-                "Select two surfaces or polysurfaces; Enter previews, Esc cancels"
-            }
-        } else if let Some(p) = &self.chain_prompt {
-            p.hint()
-        } else if self.edge_pattern_prompt.is_some() {
-            edge_pattern_selection::HINT
-        } else if self.length_units_pending {
-            "Enter a unit name or Model_Units; Esc cancels Length"
-        } else if let Some(prompt) = &self.subcurve_prompt {
-            prompt.hint()
-        } else if let Some(prompt) = &self.object_prompt {
-            prompt.hint()
-        } else if let Some(prompt) = &self.group_prompt {
-            prompt.hint()
-        } else if let Some(prompt) = &self.intersection_prompt {
-            prompt.hint()
-        } else if let Some(prompt) = &self.edge_prompt {
-            prompt.hint()
-        } else if let Some(prompt) = &self.hole_prompt {
-            prompt.hint()
-        } else if let Some(prompt) = &self.crease_prompt {
-            prompt.hint()
-        } else if let Some(prompt) = &self.soft_crease_prompt {
-            prompt.hint()
-        } else if self.picking_edge_blend_faces() {
-            edge_fillet::FACE_EDGES_HINT
-        } else if let Some(prompt) = self.edge_fillet_prompt {
-            prompt.hint()
-        } else if self.unjoin_prompt.is_some() {
-            "Select joined edges; Enter applies, Esc cancels"
-        } else if self.component_selection.has_choices() {
-            "Choose a component by number, or pick again"
-        } else if self.replacing_block() {
-            "Pick a replacement instance or choose a definition; Esc cancels"
-        } else if self.active_command.is_some() {
-            if self
-                .active_command
-                .is_some_and(InteractiveCommand::collects_curve_points)
-            {
-                "Pick curve points; press Enter to finish or Esc to cancel"
-            } else {
-                "Type coordinates or pick; Esc cancels"
-            }
-        } else {
-            "Type a command • Tab to complete • ↑ for history"
-        }
-    }
-
     pub(super) fn show_command_line(&mut self, root: &mut egui::Ui) {
         egui::Panel::bottom("command_line")
             .resizable(true)
@@ -361,27 +230,56 @@ impl VibocerosApp {
                 // Reserve four rows even when empty so logging a command
                 // cannot move the viewport underneath the next pick.
                 let row_height = ui.spacing().interact_size.y + ui.spacing().item_spacing.y;
+                let idle = !self.has_command_prompt();
+                self.refresh_command_completion(idle);
+                let actions = !idle
+                    && self.command_line.file_path.is_none()
+                    && self.selection_menu.is_none()
+                    && !self.command_file.is_active();
+                let suggestions = !self.command_line.completion.candidates.is_empty();
+                let (area, _) = ui.allocate_exact_size(
+                    egui::vec2(ui.available_width(), 4.0 * row_height),
+                    egui::Sense::hover(),
+                );
+                let mut history = ui.new_child(egui::UiBuilder::new().max_rect(area));
+                let rows = if actions || suggestions { 3.0 } else { 4.0 };
                 egui::ScrollArea::vertical()
                     .stick_to_bottom(true)
                     .auto_shrink([false, false])
-                    .max_height(4.0 * row_height)
-                    .show(ui, |ui| {
+                    .max_height(rows * row_height)
+                    .show(&mut history, |ui| {
                         for line in &self.command_log {
                             ui.label(line);
                         }
                     });
+                if actions || suggestions {
+                    let mut strip = area;
+                    strip.min.y = strip.max.y - row_height;
+                    let mut row = ui.new_child(egui::UiBuilder::new().max_rect(strip));
+                    if actions {
+                        self.show_prompt_actions(&mut row);
+                    } else {
+                        egui::ScrollArea::horizontal()
+                            .scroll_bar_visibility(
+                                egui::scroll_area::ScrollBarVisibility::AlwaysHidden,
+                            )
+                            .show(&mut row, |ui| self.show_completions(ui));
+                    }
+                }
                 ui.separator();
-                let idle = self.command_line_idle();
                 let set_view_prompt = self
                     .set_view_prompt
                     .as_ref()
                     .filter(|_| self.set_view_options_active())
                     .map(|session| session.prompt);
-                self.refresh_command_completion(idle);
                 let file_path = self.command_line.file_path;
                 ui.horizontal(|ui| {
                     let label = if let Some(action) = file_path {
                         action.label()
+                    } else if self.layer_prompt.is_some() {
+                        "Layer"
+                    } else if self.merge_face_prompt.is_some() {
+                        "MergeCoplanarFace"
                     } else if self.use_extrusions_prompt {
                         "UseExtrusions"
                     } else if self.remember_copy_prompt {
@@ -519,7 +417,7 @@ impl VibocerosApp {
                         self.command_input = text;
                         self.command_focus_requested = true;
                     }
-                    let hint = self.command_hint().to_owned();
+                    let hint = self.command_hint();
                     let response = ui.add(
                         egui::TextEdit::singleline(&mut self.command_input)
                             .id(id)
@@ -530,6 +428,7 @@ impl VibocerosApp {
                     );
                     if response.changed() {
                         self.command_line.completion.reset();
+                        ui.ctx().request_repaint();
                     }
                     if self.command_focus_requested {
                         let cursor = self
@@ -541,7 +440,11 @@ impl VibocerosApp {
                         self.command_focus_requested = false;
                     }
                     if submit {
-                        self.run_command();
+                        self.submit_editor();
+                        if self.has_command_prompt() && self.command_input.is_empty() {
+                            response.surrender_focus();
+                            return;
+                        }
                         request_command_focus(
                             ui.ctx(),
                             id,
@@ -558,41 +461,40 @@ impl VibocerosApp {
                     self.show_component_choices(ui);
                     self.show_replace_block_choices(ui);
                 }
-                self.show_set_view_choices(ui);
-                let idle = self.command_line_idle();
-                self.refresh_command_completion(idle);
-                let completion = &self.command_line.completion;
-                if !completion.candidates.is_empty() {
-                    let mut chosen = None;
-                    let start = completion.selected.unwrap_or(0) / 8 * 8;
-                    ui.horizontal_wrapped(|ui| {
-                        ui.label(RichText::new("Tab / Shift+Tab:").small());
-                        for (index, candidate) in
-                            completion.candidates.iter().enumerate().skip(start).take(8)
-                        {
-                            if ui
-                                .selectable_label(
-                                    completion.selected == Some(index),
-                                    &candidate.label,
-                                )
-                                .clicked()
-                            {
-                                chosen = Some(index);
-                            }
-                        }
-                        if completion.candidates.len() > 8 {
-                            ui.small(format!("{} matches", completion.candidates.len()));
-                        }
-                    });
-                    if let Some(index) = chosen
-                        && let Some(text) = self.command_line.completion.choose(index)
-                    {
-                        self.command_line.completion_cursor = Some(completion_cursor(&text));
-                        self.command_input = text;
-                        self.command_focus_requested = true;
+            });
+    }
+
+    fn show_completions(&mut self, ui: &mut egui::Ui) {
+        let completion = &self.command_line.completion;
+        if !completion.candidates.is_empty() {
+            let mut chosen = None;
+            let start = completion.selected.unwrap_or(0) / 8 * 8;
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("Tab / Shift+Tab:").small());
+                for (index, candidate) in
+                    completion.candidates.iter().enumerate().skip(start).take(8)
+                {
+                    let selected = completion.selected == Some(index);
+                    let response = ui.selectable_label(selected, &candidate.label);
+                    if selected && self.command_focus_requested {
+                        response.scroll_to_me(None);
+                    }
+                    if response.clicked() {
+                        chosen = Some(index);
                     }
                 }
+                if completion.candidates.len() > 8 {
+                    ui.small(format!("{} matches", completion.candidates.len()));
+                }
             });
+            if let Some(index) = chosen
+                && let Some(text) = self.command_line.completion.choose(index)
+            {
+                self.command_line.completion_cursor = Some(completion_cursor(&text));
+                self.command_input = text;
+                self.command_focus_requested = true;
+            }
+        }
     }
 }
 

@@ -32,6 +32,37 @@ pub(super) struct Session {
     postselected: bool,
 }
 impl Session {
+    pub(super) fn hint(&self) -> &'static str {
+        let input = self.input;
+        if self.input.requests_curve() && self.curve.is_none() {
+            "select curve or surface edge"
+        } else if self.input.requests_curve() && self.curve.is_some() {
+            "center on curve"
+        } else {
+            match input.slot() {
+                Slot::PointCount => "number of points",
+                Slot::First => {
+                    if input.mode() == Mode::FromFoci {
+                        "first focus"
+                    } else if input.mode() == Mode::Corner {
+                        "first corner"
+                    } else if input.mode() == Mode::Diameter {
+                        "first axis start"
+                    } else {
+                        "center"
+                    }
+                }
+                Slot::FirstAxis => "first axis end",
+                Slot::SecondAxis => "second axis end",
+                Slot::OppositeCorner if input.centered_corner() => "corner",
+                Slot::OppositeCorner => "opposite corner",
+                Slot::SecondFocus => "second focus",
+                Slot::ThroughPoint => "point on ellipse",
+                Slot::Complete => "complete",
+            }
+        }
+    }
+
     pub(super) fn ellipsoid_output(&self) -> Option<Output> {
         match self.owner {
             Owner::Ellipsoid(output) => Some(output),
@@ -106,33 +137,7 @@ impl VibocerosApp {
         }
         let s = self.ellipse_session.as_ref().unwrap();
         let ellipsoid_output = s.ellipsoid_output();
-        let slot = if self.picking_ellipse_curve() {
-            "select curve or surface edge"
-        } else if s.input.requests_curve() && s.curve.is_some() {
-            "center on curve"
-        } else {
-            match input.slot() {
-                Slot::PointCount => "number of points",
-                Slot::First => {
-                    if input.mode() == Mode::FromFoci {
-                        "first focus"
-                    } else if input.mode() == Mode::Corner {
-                        "first corner"
-                    } else if input.mode() == Mode::Diameter {
-                        "first axis start"
-                    } else {
-                        "center"
-                    }
-                }
-                Slot::FirstAxis => "first axis end",
-                Slot::SecondAxis => "second axis end",
-                Slot::OppositeCorner if input.centered_corner() => "corner",
-                Slot::OppositeCorner => "opposite corner",
-                Slot::SecondFocus => "second focus",
-                Slot::ThroughPoint => "point on ellipse",
-                Slot::Complete => "complete",
-            }
-        };
+        let slot = s.hint();
         self.active_command = Some(match owner {
             Owner::SubDEllipsoid => InteractiveCommand::SubDEllipsoid {
                 anchor: input.anchor(),

@@ -25,6 +25,9 @@ All builds link usd-brep. For a serial build on a shared machine, run
 
 ## Documentation
 
+[Command line shortcuts](docs/command-line.md) and [viewport controls](docs/interface.md)
+cover switching modes, picking geometry, and snapping.
+
 [Headless Python modeling](docs/python.md) covers scripting commands, selecting
 geometry, exchanging files, and capturing shaded views. [The Part](docs/the-part.md)
 walks through a housing built from sketches, rounds and patterned cuts.

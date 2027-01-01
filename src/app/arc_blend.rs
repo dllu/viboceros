@@ -15,6 +15,56 @@ pub(super) struct Session {
     subcurve: Option<crate::app::curve_portion::Editor>,
 }
 impl Session {
+    pub(super) fn hint(&self) -> String {
+        if let Some(editor) = &self.subcurve {
+            editor.hint().into()
+        } else if self.radius_prompt {
+            format!(
+                "Radius difference <{}>",
+                self.input.last_radius_difference()
+            )
+        } else if self.input.active_handle() == Some(viboceros_command::arc_blend::Handle::Ratio) {
+            format!(
+                "{}; RadiusDifference={}; zero or end snap applies the target",
+                self.input.prompt(),
+                self.input.last_radius_difference()
+            )
+        } else if self.input.ready() && self.input.active_handle().is_none() {
+            let preferences = self.input.preferences();
+            format!(
+                "{}; Trim={}{}",
+                self.input.prompt(),
+                if preferences.trim { "Yes" } else { "No" },
+                if preferences.trim {
+                    format!("; Join={}", if preferences.join { "Yes" } else { "No" })
+                } else {
+                    String::new()
+                }
+            )
+        } else {
+            self.input.prompt().into()
+        }
+    }
+    pub(super) fn mode_options(&self) -> &'static [&'static str] {
+        use viboceros_command::arc_blend::Handle;
+        if self.binding.is_some() || self.radius_prompt || self.subcurve.is_some() {
+            return &[];
+        }
+        match self.input.active_handle() {
+            Some(Handle::Ratio) => &["RadiusDifference"],
+            Some(_) => &[],
+            None if !self.input.ready() => &["SubCrv"],
+            None if self.input.preferences().trim => &[
+                "Ratio",
+                "RadiusDifference",
+                "AlternateSolution",
+                "Trim",
+                "Join",
+            ],
+            None => &["Ratio", "RadiusDifference", "AlternateSolution", "Trim"],
+        }
+    }
+
     pub(super) fn cursor_curve(
         &self,
         plane_prompt_active: bool,
@@ -87,31 +137,7 @@ impl VibocerosApp {
             // this state, and preferences do not create document history.
             self.commands
                 .remember_arc_blend_preferences(s.input.preferences());
-            let prompt = if let Some(editor) = &s.subcurve {
-                editor.hint().into()
-            } else if s.radius_prompt {
-                format!("Radius difference <{}>", s.input.last_radius_difference())
-            } else if s.input.active_handle() == Some(viboceros_command::arc_blend::Handle::Ratio) {
-                format!(
-                    "{}; RadiusDifference={}; zero or end snap applies the target",
-                    s.input.prompt(),
-                    s.input.last_radius_difference()
-                )
-            } else if s.input.ready() && s.input.active_handle().is_none() {
-                let preferences = s.input.preferences();
-                format!(
-                    "{}; Trim={}{}",
-                    s.input.prompt(),
-                    if preferences.trim { "Yes" } else { "No" },
-                    if preferences.trim {
-                        format!("; Join={}", if preferences.join { "Yes" } else { "No" })
-                    } else {
-                        String::new()
-                    }
-                )
-            } else {
-                s.input.prompt().into()
-            };
+            let prompt = s.hint();
             let warning = (!s.radius_prompt && s.input.active_handle().is_none())
                 .then(|| s.input.warning())
                 .flatten();
@@ -181,6 +207,16 @@ impl VibocerosApp {
             .is_some()
         {
             return self.continue_arc_blend_adjustment(text);
+        }
+        if text.trim_start_matches('_').eq_ignore_ascii_case("Ratio")
+            && self
+                .arc_blend_session
+                .as_ref()
+                .is_some_and(|s| s.input.ready())
+        {
+            self.select_arc_blend_handle(viboceros_command::arc_blend::Handle::Ratio);
+            self.command_input.clear();
+            return true;
         }
         if text.is_empty() {
             let arguments = self.arc_blend_session.as_ref().unwrap().input.arguments();

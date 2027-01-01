@@ -7,7 +7,7 @@ use viboceros_geometry::Real;
 pub(super) struct Prompt {
     picks: Vec<ObjectId>,
     sources: Vec<viboceros_document::GeometrySnapshot>,
-    options: Options,
+    pub(super) options: Options,
     prepared: Option<Prepared>,
     scene: Option<Document>,
     tolerance: Tolerance,
