@@ -20,11 +20,29 @@ pub(super) struct HolePrompt {
     pub(super) options: UntrimHolesOptions,
     general: bool,
     group: HistoryGroup,
-    question: Option<&'static str>,
+    pub(super) question: Option<&'static str>,
     candidates: Option<Candidates>,
 }
 
 impl HolePrompt {
+    pub(super) fn candidate_count(&self) -> usize {
+        self.candidates.as_ref().map_or(0, |c| c.picks.len())
+    }
+    pub(super) fn hover_candidate(&mut self, index: Option<usize>) {
+        if let Some(c) = &mut self.candidates {
+            c.hover = index.and_then(|i| c.picks.get(i).copied());
+        }
+    }
+    pub(super) fn can_undo(&self) -> bool {
+        self.group.can_undo()
+    }
+    pub(super) fn option_names(&self) -> &'static [&'static str] {
+        if self.general {
+            &["AllSimilar", "KeepTrimObjects"]
+        } else {
+            &["All", "KeepTrimObjects", "MaximumEdgeLength"]
+        }
+    }
     pub(super) fn name(&self) -> &'static str {
         if self.general {
             "Untrim"
@@ -254,11 +272,7 @@ impl VibocerosApp {
         }
         let prompt = self.hole_prompt.as_mut().unwrap();
         if prompt.question.is_none() {
-            let choices = if prompt.general {
-                &["AllSimilar", "KeepTrimObjects"][..]
-            } else {
-                &["All", "KeepTrimObjects", "MaximumEdgeLength"][..]
-            };
+            let choices = prompt.option_names();
             if let Some(option) = choices
                 .iter()
                 .copied()
@@ -464,83 +478,6 @@ impl VibocerosApp {
             if announce {
                 self.push_log(format!("Finished {}", prompt.name()));
             }
-        }
-    }
-
-    pub(super) fn show_hole_choices(&mut self, ui: &mut egui::Ui) {
-        if self.plane_prompt.is_some() || self.set_view_prompt.is_some() {
-            return;
-        }
-        let Some(prompt) = &self.hole_prompt else {
-            return;
-        };
-        let mut chosen = None;
-        let mut hover = None;
-        ui.horizontal_wrapped(|ui| {
-            if let Some(option) = prompt.question {
-                if option != "MaximumEdgeLength" {
-                    for label in ["Yes", "No"] {
-                        if ui.button(label).clicked() {
-                            chosen = Some(label.into());
-                        }
-                    }
-                }
-            } else {
-                for (name, value) in [
-                    (
-                        if prompt.general { "AllSimilar" } else { "All" },
-                        prompt.options.all,
-                    ),
-                    ("KeepTrimObjects", prompt.options.keep_trim_objects),
-                ] {
-                    if ui
-                        .button(format!("{name}={}", if value { "Yes" } else { "No" }))
-                        .clicked()
-                    {
-                        chosen = Some(format!("{name}={}", if value { "No" } else { "Yes" }));
-                    }
-                }
-                if !prompt.general
-                    && ui
-                        .button(format!(
-                            "MaximumEdgeLength={}",
-                            prompt.options.maximum_edge_length
-                        ))
-                        .clicked()
-                {
-                    chosen = Some("MaximumEdgeLength".into());
-                }
-                if let Some(candidates) = &prompt.candidates {
-                    for (i, &pick) in candidates.picks.iter().enumerate() {
-                        let button = ui.button((i + 1).to_string());
-                        if button.hovered() {
-                            hover = Some(pick);
-                        }
-                        if button.clicked() {
-                            chosen = Some((i + 1).to_string());
-                        }
-                    }
-                }
-                if prompt.group.can_undo() && ui.button("Undo").clicked() {
-                    chosen = Some("Undo".into());
-                }
-            }
-            if ui
-                .button(if prompt.question.is_some() {
-                    "Keep value"
-                } else {
-                    "Done"
-                })
-                .clicked()
-            {
-                chosen = Some(String::new());
-            }
-        });
-        if let Some(candidates) = &mut self.hole_prompt.as_mut().unwrap().candidates {
-            candidates.hover = hover;
-        }
-        if let Some(input) = chosen {
-            self.try_continue_hole_command(&input);
         }
     }
 }

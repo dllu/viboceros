@@ -37,6 +37,20 @@ pub(super) enum EdgePrompt {
 }
 
 impl EdgePrompt {
+    pub(super) fn candidate_count(&self) -> usize {
+        match self {
+            Self::Ambiguous(_, c) => c.picks.len(),
+            Self::Match(p) => p.candidate_count(),
+            _ => 0,
+        }
+    }
+    pub(super) fn hover_candidate(&mut self, index: Option<usize>) {
+        match self {
+            Self::Ambiguous(_, c) => c.hover = index.and_then(|i| c.picks.get(i).copied()),
+            Self::Match(p) => p.hover_candidate(index),
+            _ => (),
+        }
+    }
     fn kind(&self) -> EdgeCommand {
         match self {
             Self::Pick(kind) | Self::Ambiguous(kind, _) => *kind,
@@ -385,57 +399,5 @@ impl VibocerosApp {
             Err(error) => self.push_log(format!("Error: {error}")),
         }
         self.command_input.clear();
-    }
-
-    pub(super) fn show_edge_choices(&mut self, ui: &mut egui::Ui) {
-        if self.plane_prompt.is_some() {
-            return;
-        }
-        let Some(prompt) = &self.edge_prompt else {
-            return;
-        };
-        let labels: Vec<String> = match prompt {
-            EdgePrompt::Choice(selection) => selection
-                .choices()
-                .iter()
-                .map(|c| c.name().to_owned())
-                .collect(),
-            EdgePrompt::Ambiguous(_, candidates) => (1..=candidates.picks.len())
-                .map(|i| i.to_string())
-                .collect(),
-            EdgePrompt::Match(p) => p.choices(),
-            EdgePrompt::Pick(_) | EdgePrompt::SplitPoints(_) => Vec::new(),
-        };
-        let mut chosen = None;
-        let mut hover = None;
-        ui.horizontal_wrapped(|ui| {
-            for (i, label) in labels.into_iter().enumerate() {
-                let button = ui.button(&label);
-                if button.hovered()
-                    && let EdgePrompt::Ambiguous(_, candidates) = prompt
-                {
-                    hover = candidates.picks.get(i).copied();
-                }
-                if button.clicked() {
-                    chosen = Some(label);
-                }
-            }
-            if ui
-                .button(if matches!(prompt, EdgePrompt::SplitPoints(_)) {
-                    "Done"
-                } else {
-                    "Cancel"
-                })
-                .clicked()
-            {
-                chosen = Some("Cancel".to_owned());
-            }
-        });
-        if let Some(EdgePrompt::Ambiguous(_, candidates)) = &mut self.edge_prompt {
-            candidates.hover = hover;
-        }
-        if let Some(choice) = chosen {
-            self.try_continue_edge_command(&choice);
-        }
     }
 }

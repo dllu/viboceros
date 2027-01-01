@@ -201,7 +201,7 @@ fn option_buttons_render_and_typed_component_arguments_continue_to_use_the_regis
                 events,
                 ..Default::default()
             },
-            |ui| app.show_hole_choices(ui),
+            |ui| app.show_prompt_actions(ui),
         )
     };
     let output = frame(&mut app, vec![]);

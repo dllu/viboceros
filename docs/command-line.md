@@ -18,6 +18,9 @@ contact. To switch to a three-point circle, start `Circle` and press `Alt+3`.
 Plain digits and the `R` and `W` coordinate prefixes remain available for typing.
 Click the input field to type a full option or command. A partial response keeps
 shortcuts inactive until you submit or clear it. Scripts still use full tokens.
+For overlapping edges in commands such as `MergeEdge`, hover a number to
+preview the edge and press its digit to choose it. With more than nine choices,
+type the number and press Enter.
 
 Up recalls the last submitted command; further Up/Down presses browse history.
 Down past the newest entry restores the text you were writing. Editing a recalled

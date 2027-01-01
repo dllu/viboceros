@@ -50,7 +50,7 @@ impl VibocerosApp {
         }) else {
             return false;
         };
-        let mode = if repeat {
+        let response = if repeat {
             if self.command_line.held_mode_key != Some(key) {
                 return false;
             }
@@ -61,27 +61,34 @@ impl VibocerosApp {
             if self.command_line_idle() || (!alt && (focused.is_some() || modifiers.any())) {
                 return false;
             }
-            let Some(mode) = self.prompt_modes().into_iter().find(|mode| {
+            let number = key.name().parse::<usize>().ok().filter(|n| {
+                let count = self.edge_candidate_count();
+                !alt && count <= 9 && (1..=count).contains(n)
+            });
+            let response = if let Some(number) = number {
+                number.to_string()
+            } else if let Some(mode) = self.prompt_modes().into_iter().find(|mode| {
                 (alt || !mode.modified()) && mode.key.is_some_and(|c| key.name().starts_with(c))
-            }) else {
+            }) {
+                mode.value(true)
+            } else {
                 return false;
             };
             self.command_line.held_mode_key = Some(key);
-            Some(mode)
+            Some(response)
         };
         ui.input_mut(|input| {
             input.events.drain(index..=index + usize::from(has_text));
         });
-        if let Some(mode) = mode {
-            self.run_mode(mode);
+        if let Some(response) = response {
+            self.run_prompt_response(response);
             ui.ctx().request_repaint();
         }
         true
     }
 
-    fn run_mode(&mut self, mode: Mode) {
+    fn run_prompt_response(&mut self, response: String) {
         self.command_line.responding = true;
-        let response = mode.value(true);
         self.command_input.clone_from(&response);
         self.run_command();
         // Some legacy getters leave their option in the editor on success.
@@ -103,7 +110,7 @@ impl VibocerosApp {
                     || (mode.toggle.is_none() && mode.token.eq_ignore_ascii_case(text))
             })
         {
-            self.run_mode(mode);
+            self.run_prompt_response(mode.value(true));
         } else {
             self.run_command();
         }
@@ -124,6 +131,11 @@ impl VibocerosApp {
                 .button("Esc")
                 .on_hover_text("Dismiss this prompt")
                 .clicked();
+            if self.edge_candidate_count() > 0 {
+                ui.separator();
+                chosen = self.edge_candidate_buttons(ui);
+                return;
+            }
             if modes.is_empty() {
                 return;
             }
@@ -156,7 +168,7 @@ impl VibocerosApp {
                         .on_hover_text("Choose this mode or press its shortcut in the viewport")
                         .clicked()
                     {
-                        chosen = Some(*mode);
+                        chosen = Some(mode.value(true));
                     }
                     shown += 1;
                 }
@@ -170,7 +182,7 @@ impl VibocerosApp {
                                 )
                                 .clicked()
                             {
-                                chosen = Some(*mode);
+                                chosen = Some(mode.value(true));
                                 ui.close();
                             }
                         }
@@ -184,8 +196,8 @@ impl VibocerosApp {
             }
         } else if submit {
             self.submit_editor();
-        } else if let Some(mode) = chosen {
-            self.run_mode(mode);
+        } else if let Some(response) = chosen {
+            self.run_prompt_response(response);
         } else {
             return;
         }

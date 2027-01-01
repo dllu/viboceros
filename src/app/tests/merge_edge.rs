@@ -132,7 +132,7 @@ fn egui_buttons_highlight_ambiguous_edges_and_commit_the_chosen_merge() {
                 events,
                 ..Default::default()
             },
-            |ui| app.show_edge_choices(ui),
+            |ui| app.show_prompt_actions(ui),
         )
     };
     let label_center = |output: &egui::FullOutput, label: &str| {
@@ -187,4 +187,40 @@ fn egui_buttons_highlight_ambiguous_edges_and_commit_the_chosen_merge() {
         panic!()
     };
     assert_eq!(brep.edges().len(), 12);
+}
+
+#[test]
+fn number_and_mode_keys_resolve_an_edge_then_apply_the_requested_merge() {
+    use super::circle_preview::viewport_frame;
+    use egui::{Event, Key, Modifiers};
+    let mut app = test_app();
+    let pick = fixture(&mut app);
+    let context = egui::Context::default();
+    submit(&mut app, "MergeEdge");
+    app.accept_edge_click(vec![pick, EdgePick { edge: 12, ..pick }]);
+    for (key, text) in [(Key::Num2, "2"), (Key::A, "a")] {
+        viewport_frame(
+            &mut app,
+            &context,
+            vec![
+                Event::Key {
+                    key,
+                    physical_key: Some(key),
+                    modifiers: Modifiers::NONE,
+                    pressed: true,
+                    repeat: false,
+                },
+                Event::Text(text.into()),
+            ],
+        );
+        assert!(app.command_input.is_empty());
+        if key == Key::Num2 {
+            let Some(EdgePrompt::Choice(selection)) = &app.edge_prompt else {
+                panic!()
+            };
+            assert_eq!(selection.edge(), 12);
+        }
+    }
+    assert!(app.edge_prompt.is_none());
+    assert_eq!(app.document.undo_label(), Some("MergeEdge"));
 }

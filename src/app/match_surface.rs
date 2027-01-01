@@ -8,6 +8,7 @@ use viboceros_command::match_surface::{Edge, Options, Prepared, parse, prepare};
 pub(super) struct Prompt {
     edges: Vec<Edge>,
     candidates: Vec<(EdgePick, Edge)>,
+    hover: Option<EdgePick>,
     options: Options,
     menu: Option<&'static str>,
     prepared: Option<Prepared>,
@@ -40,24 +41,30 @@ impl Prompt {
                 object: e.object(),
                 edge: e.index(),
             })
-            .chain(self.candidates.iter().map(|(p, _)| *p))
+            .chain(
+                self.candidates
+                    .iter()
+                    .map(|(p, _)| *p)
+                    .filter(|p| self.hover.is_none_or(|h| h == *p)),
+            )
             .collect()
     }
-    pub(super) fn choices(&self) -> Vec<String> {
-        if !self.candidates.is_empty() {
-            return (1..=self.candidates.len()).map(|n| n.to_string()).collect();
-        }
+    pub(super) fn candidate_count(&self) -> usize {
+        self.candidates.len()
+    }
+    pub(super) fn hover_candidate(&mut self, index: Option<usize>) {
+        self.hover = index.and_then(|i| self.candidates.get(i).map(|(pick, _)| *pick));
+    }
+    pub(super) fn choices(&self) -> &'static [&'static str] {
         if self.selecting() {
-            return vec![];
+            return &[];
         }
         match self.menu {
-            Some("Mode") => vec!["Position", "Tangency", "Curvature"],
-            Some("PreserveOtherEnd") => vec!["Nothing", "Position", "Tangency", "Curvature"],
-            Some("IsocurveDirection") => {
-                vec!["Automatic", "Keep", "MatchTarget", "Perpendicular"]
-            }
-            Some(_) => vec!["Yes", "No"],
-            None => vec![
+            Some("Mode") => &["Position", "Tangency", "Curvature"],
+            Some("PreserveOtherEnd") => &["Nothing", "Position", "Tangency", "Curvature"],
+            Some("IsocurveDirection") => &["Automatic", "Keep", "MatchTarget", "Perpendicular"],
+            Some(_) => &["Yes", "No"],
+            None => &[
                 "Mode",
                 "PreserveOtherEnd",
                 "MatchByClosestPoints",
@@ -67,9 +74,6 @@ impl Prompt {
                 "Accept",
             ],
         }
-        .into_iter()
-        .map(str::to_owned)
-        .collect()
     }
     fn current(&self, doc: &Document) -> bool {
         self.edges
@@ -104,6 +108,7 @@ impl VibocerosApp {
         self.edge_prompt = Some(EdgePrompt::Match(Box::new(Prompt {
             edges: vec![],
             candidates: vec![],
+            hover: None,
             options,
             menu: None,
             prepared: None,
@@ -151,6 +156,7 @@ impl VibocerosApp {
                 Err(error) => errors.push(format!("Error: {error}")),
             }
         }
+        p.hover = None;
         p.candidates = candidates;
         let single = p.candidates.len() == 1;
         for message in errors {
@@ -170,6 +176,7 @@ impl VibocerosApp {
             return;
         };
         p.edges.push(edge);
+        p.hover = None;
         p.candidates.clear();
         if p.selecting() {
             self.log_match_surface();

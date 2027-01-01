@@ -2,6 +2,7 @@
 use super::*;
 use InteractiveCommand as Cmd;
 mod construction;
+mod edges;
 mod selection;
 mod shortcuts;
 
@@ -142,6 +143,10 @@ impl VibocerosApp {
             modes.add(&["Yes", "No"]);
         } else if self.set_view_prompt.is_some() {
             return;
+        } else if let Some(edge) = &self.edge_prompt {
+            modes.edge(edge);
+        } else if let Some(hole) = &self.hole_prompt {
+            modes.hole(hole);
         } else if let Some(s) = &self.curve_offset_session {
             modes.add(&s.mode_options());
         } else if let Some(prompt) = &self.intersection_prompt {

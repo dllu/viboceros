@@ -154,6 +154,9 @@ impl VibocerosApp {
         } else if let Some(prompt) = &self.edge_prompt {
             prompt.hint()
         } else if let Some(prompt) = &self.hole_prompt {
+            if prompt.question == Some("MaximumEdgeLength") {
+                return format!("{} <{}>", prompt.hint(), prompt.options.maximum_edge_length);
+            }
             prompt.hint()
         } else if let Some(prompt) = &self.crease_prompt {
             prompt.hint()

@@ -217,6 +217,8 @@ fn construction_options_dispatch_without_errors_or_stale_editor_text() {
         "EvaluatePt",
         "Loft",
         "Shell",
+        "Untrim",
+        "UntrimHoles",
         "FilletSrf",
         "FilletEdge",
         "ChamferEdge",

@@ -235,7 +235,7 @@ impl VibocerosApp {
                 let actions = !idle
                     && self.command_line.file_path.is_none()
                     && self.selection_menu.is_none()
-                    && !self.command_file.is_active();
+                    && (!self.command_file.is_active() || self.command_file.waiting_for_filename());
                 let suggestions = !self.command_line.completion.candidates.is_empty();
                 let (area, _) = ui.allocate_exact_size(
                     egui::vec2(ui.available_width(), 4.0 * row_height),
@@ -455,8 +455,6 @@ impl VibocerosApp {
                 });
                 if self.set_view_prompt.is_none() {
                     self.show_curve_match_controls(ui);
-                    self.show_edge_choices(ui);
-                    self.show_hole_choices(ui);
                     self.show_rebuild_choices(ui);
                     self.show_component_choices(ui);
                     self.show_replace_block_choices(ui);
