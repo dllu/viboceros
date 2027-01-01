@@ -234,7 +234,8 @@ class Session:
         # silently address a different edge on a replaced body.
         self.select_components(*edges)
         try:
-            return self.run(f"FilletEdge Radius={command_token(radius)} Corner={corner}", ENTER)
+            # Accept the edge list, then commit the default handle sizes.
+            return self.run(f"FilletEdge Radius={command_token(radius)} Corner={corner}", ENTER, ENTER)
         except CommandError as error:
             if error.result.pending:
                 self.run(ESCAPE)
