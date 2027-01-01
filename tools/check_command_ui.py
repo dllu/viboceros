@@ -13,8 +13,20 @@ from tempfile import TemporaryDirectory
 from viboceros import ESCAPE, Key, Session, WidgetAction
 
 
-def start(model, name):
+# These commands should also offer modes after skipping the source picker.
+SOURCES = {
+    **dict.fromkeys(("ExtrudeCrv", "ExtrudeCrvToPoint", "Revolve", "Mirror",
+                     "Move", "Orient", "Orient3Pt", "Align", "Rotate", "Scale",
+                     "Shear", "Copy", "Offset", "Project"), "Line 1,0,0 3,0,0"),
+    **dict.fromkeys(("ExtrudeSrf", "ExtrudeSrfToPoint", "OffsetSrf"), "Plane 0,0,0 3,2,0"),
+}
+
+
+def start(model, name, source):
     model.new()
+    if source:
+        obj, = model.run(source).added
+        return model.run(name, select=[obj])
     if name == "ExplodeBlock":
         line, = model.run("Line 0,0,0 4,0,0").added
         model.run("Block 0,0,0 Part", select=[line])
@@ -39,14 +51,18 @@ def actions(model):
     return keys
 
 
-def check(model, name):
+def check(model, name, source=None):
     # A bare command may need preselection or required arguments.
-    initial = start(model, name)
+    initial = start(model, name, source)
     if not initial.pending:
+        if source:
+            raise AssertionError("Expected a prompt after preselection")
         return None
     if not initial.prompt or initial.prompt.startswith("Type a command"):
         raise AssertionError("Missing prompt")
     keys = actions(model)
+    if source and not keys:
+        raise AssertionError("Missing mode shortcuts after preselection")
     for _ in range(4):
         if not model.run(ESCAPE, check=False).pending:
             break
@@ -55,7 +71,7 @@ def check(model, name):
     for key, label in keys.items():
         outcomes = []
         for action in (WidgetAction(label), key):
-            start(model, name)
+            start(model, name, source)
             result = model.run(action)
             outcomes.append((result.pending, result.prompt, len(result.added),
                              len(result.modified), len(result.deleted)))
@@ -71,12 +87,15 @@ def audit(binary, names):
         os.environ.update(XDG_CONFIG_HOME=folder, XDG_STATE_HOME=folder)
         with Session(executable=binary) as model:
             counts = []
+            selected = []
             for name in names:
                 try:
                     counts.append(check(model, name))
+                    if name in SOURCES:
+                        selected.append(check(model, name, SOURCES[name]))
                 except Exception as error:
                     raise RuntimeError(f"{name} failed the UI check") from error
-            return counts
+            return counts, selected
 
 
 def main():
@@ -94,9 +113,13 @@ def main():
     workers = min(len(names), max(1, args.jobs))
     with ProcessPoolExecutor(workers) as pool:
         tasks = [pool.submit(audit, binary, names[i::workers]) for i in range(workers)]
-        prompts = [n for task in tasks for n in task.result() if n is not None]
+        results = [task.result() for task in tasks]
+    prompts = [n for counts, _ in results for n in counts if n is not None]
+    selected = [n for _, counts in results for n in counts]
     print(f"Checked {len(names)} names, {len(prompts)} prompts and {sum(prompts)} shortcuts "
           f"across {sum(bool(n) for n in prompts)} initial prompts.")
+    if selected:
+        print(f"Checked {sum(selected)} shortcuts across {len(selected)} preselected commands.")
 
 
 if __name__ == "__main__":

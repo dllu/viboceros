@@ -33,7 +33,8 @@ run the application's `ReadCommandFile` command.
 
 After `cargo build`, run `python3 -m tools.check_command_ui` from the checkout
 to check initial prompts, Escape and the visible option buttons against their
-keyboard shortcuts. Append command names such as `Line Circle` to limit the check.
+keyboard shortcuts. The check also runs common transforms, offsets and extrusions
+with geometry preselected. Append command names such as `Line Circle` to limit the check.
 
 `fillet_edges(radius, *edges, corner="Automatic")` takes current B-rep edge
 components. Pass `corner="Ball"` to require spherical corners.

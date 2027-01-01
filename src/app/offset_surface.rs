@@ -69,6 +69,25 @@ impl Session {
     pub(super) fn takes_distance_measurement(&self) -> bool {
         self.distance_menu
     }
+    pub(super) fn mode_options(&self) -> Vec<&'static str> {
+        if self.tolerance_menu {
+            return vec!["Default"];
+        }
+        if self.wants_point() {
+            return vec![];
+        }
+        let mut modes = vec!["Distance", "ThroughPoint", "Solid", "BothSides", "FlipAll"];
+        if self.loose_available {
+            modes.push("Loose");
+        }
+        if !self.loose_available || !self.options.loose {
+            modes.push("Tolerance");
+        }
+        if self.delete_available && self.options.solid {
+            modes.push("DeleteInput");
+        }
+        modes
+    }
     pub(super) fn hint(&self) -> &'static str {
         if self.tolerance_menu {
             "Offset tolerance; Default or 0 follows the document tolerance"

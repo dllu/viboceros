@@ -3,6 +3,7 @@ use super::*;
 use InteractiveCommand as Cmd;
 mod construction;
 mod edges;
+mod extrusion;
 mod selection;
 mod shortcuts;
 
@@ -147,6 +148,11 @@ impl VibocerosApp {
             modes.edge(edge);
         } else if let Some(hole) = &self.hole_prompt {
             modes.hole(hole);
+        } else if let Some(s) = &self.offset_surface_session {
+            modes.add(&s.mode_options());
+        } else if let Some(s) = &self.orient_points_session {
+            modes.toggle("Copy", s.options.copy);
+            modes.add(s.scale_options());
         } else if let Some(s) = &self.curve_offset_session {
             modes.add(&s.mode_options());
         } else if let Some(prompt) = &self.intersection_prompt {
@@ -205,7 +211,9 @@ impl VibocerosApp {
             Cmd::Copy { .. } if self.translation_session.as_ref().is_some_and(|s| s.applied) => {
                 modes.add(&["FromLastPoint", "UseLastDistance", "UseLastDirection"]);
             }
-            Cmd::Mirror { start: None } => modes.add(&["Copy", "3Point", "Object"]),
+            Cmd::Mirror { start: None } => {
+                modes.add(&["Copy", "3Point", "Object", "XAxis", "YAxis", "ZAxis"])
+            }
             Cmd::MirrorObject
             | Cmd::Rotate3D {
                 points: [_, None, _] | [None, _, _],
@@ -235,21 +243,29 @@ impl VibocerosApp {
             Cmd::ProjectDirection { start: Some(_) } => modes.add(&["Undo"]),
             Cmd::RemapCPlane => modes.add(&["CPlane", "View"]),
             Cmd::Align { options, .. } if options.mode.is_none() => {
-                modes.add(&[
-                    "Left",
-                    "Right",
-                    "Top",
-                    "Bottom",
-                    "HorizCenter",
-                    "VertCenter",
-                    "Concentric",
-                    "ToLine",
-                    "ToPlane",
-                    "ToFitPlane",
-                    "ToCurve",
-                ]);
+                modes.allowed(
+                    &[
+                        "Left",
+                        "Right",
+                        "Top",
+                        "Bottom",
+                        "HorizCenter",
+                        "VertCenter",
+                        "Concentric",
+                        "ToLine",
+                        "ToPlane",
+                        "ToFitPlane",
+                        "ToCurve",
+                    ],
+                    |name| {
+                        name != "ToFitPlane"
+                            || self.document.selected_object_count() >= 3
+                            || self.document.selected_control_points().next().is_some()
+                            || self.has_alignment_components()
+                    },
+                );
             }
-            _ => {}
+            _ => modes.extrusion(cmd, self),
         }
     }
 }

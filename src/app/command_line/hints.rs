@@ -180,6 +180,9 @@ impl VibocerosApp {
     }
 
     fn construction_hint(&self, command: Cmd) -> String {
+        if let Some(s) = &self.orient_points_session {
+            return s.hint();
+        }
         if let Some(s) = &self.tangent_session {
             if s.support.is_some() {
                 return "Pick the side of the tangent arc".into();

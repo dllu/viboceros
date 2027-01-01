@@ -6,7 +6,7 @@ use viboceros_geometry::AffineTransform3;
 pub(super) struct Session {
     group: viboceros_document::HistoryGroup,
     kind: Kind,
-    options: Options,
+    pub(super) options: Options,
     sources: Vec<ObjectId>,
     grips: Vec<viboceros_document::ControlPointId>,
     postselected: bool,
@@ -16,6 +16,29 @@ pub(super) struct Session {
     applied: bool,
 }
 impl Session {
+    pub(super) fn scale_options(&self) -> &'static [&'static str] {
+        use solver::Scale;
+        match (self.kind, self.options.scale) {
+            (Kind::Two, Scale::No) => &["Scale=1D", "Scale=3D"],
+            (Kind::Two, Scale::OneDimensional) => &["Scale=No", "Scale=3D"],
+            (Kind::Two, Scale::Uniform) => &["Scale=No", "Scale=1D"],
+            (Kind::Three, Scale::No) => &["Scale=Yes"],
+            (Kind::Three, _) => &["Scale=No"],
+        }
+    }
+    pub(super) fn hint(&self) -> String {
+        let (phase, index) = if self.references.len() < self.kind.count() {
+            ("reference", self.references.len())
+        } else {
+            ("target", self.targets.len())
+        };
+        format!(
+            "pick {} {phase} point; {}",
+            ["first", "second", "third"][index],
+            self.options.arguments(self.kind)
+        )
+    }
+
     pub(super) fn markers(&self) -> Vec<Point3> {
         self.references
             .iter()
@@ -123,17 +146,7 @@ impl VibocerosApp {
     }
     fn orient_points_prompt(&mut self) {
         let s = self.orient_points_session.as_ref().unwrap();
-        let (phase, index) = if s.references.len() < s.kind.count() {
-            ("reference", s.references.len())
-        } else {
-            ("target", s.targets.len())
-        };
-        self.push_log(format!(
-            "{}: pick {} {phase} point; {}; Esc cancels",
-            s.kind.name(),
-            ["first", "second", "third"][index],
-            s.options.arguments(s.kind)
-        ));
+        self.push_log(format!("{}: {}; Esc cancels", s.kind.name(), s.hint()));
     }
     pub(super) fn try_continue_orient_points(&mut self, input: &str) -> bool {
         let Some(s) = self.orient_points_session.as_ref() else {

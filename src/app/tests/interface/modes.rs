@@ -363,3 +363,49 @@ fn arc_blend_ratio_key_opens_the_same_handle_as_a_click() {
     assert!(app.command_hint().contains("ratio"));
     assert_eq!(app.document.objects().count(), 2);
 }
+
+#[test]
+fn extrusion_options_preserve_the_direction_base_and_update_available_modes() {
+    let mut app = test_app();
+    let ctx = egui::Context::default();
+    enter(&mut app, "Line 0,0,0 2,0,0");
+    enter(&mut app, "SelAll");
+    enter(&mut app, "ExtrudeCrv");
+    type_line(&mut app, &ctx, "1,2,0");
+    press(&mut app, &ctx, Key::B, Modifiers::NONE);
+    press(&mut app, &ctx, Key::O, Modifiers::NONE);
+    let Some(InteractiveCommand::ExtrudeCurve { base, options, .. }) = app.active_command else {
+        panic!()
+    };
+    assert_eq!(base, Some(point(1., 2., 0.)));
+    assert!(options.both_sides);
+    assert_eq!(
+        options.output,
+        viboceros_command::CurveExtrusionOutput::SubD
+    );
+    assert!(!app.prompt_modes().iter().any(|mode| mode.token == "Solid"));
+    press(&mut app, &ctx, Key::O, Modifiers::NONE);
+    assert!(app.prompt_modes().iter().any(|mode| mode.token == "Solid"));
+    type_line(&mut app, &ctx, "1,2,3");
+    assert!(app.command_line_idle(), "{:?}", app.command_log);
+    assert_eq!(app.document.objects().len(), 2);
+}
+
+#[test]
+fn preselected_objects_get_transform_choices_for_the_current_step() {
+    let mut app = test_app();
+    let ctx = egui::Context::default();
+    enter(&mut app, "Line 0,0,0 2,0,0");
+    enter(&mut app, "SelAll");
+    enter(&mut app, "Align");
+    assert!(app.prompt_modes().iter().any(|m| m.token == "ToPlane"));
+    assert!(!app.prompt_modes().iter().any(|m| m.token == "ToFitPlane"));
+    press(&mut app, &ctx, Key::Escape, Modifiers::NONE);
+    enter(&mut app, "SelAll");
+    enter(&mut app, "Orient");
+    assert!(app.command_hint().contains("first reference"));
+    type_line(&mut app, &ctx, "0,0,0");
+    press(&mut app, &ctx, Key::C, Modifiers::NONE);
+    assert!(app.command_hint().contains("second reference"));
+    assert!(app.orient_points_session.as_ref().unwrap().options.copy);
+}
