@@ -609,6 +609,7 @@ impl VibocerosApp {
         // Retain scripted/test object selection entry points.
         if let Some(choice) = &output.selection_choice {
             self.selection_menu = Some(SelectionMenu {
+                contacts: Vec::new(),
                 choice: choice.clone(),
                 highlighted: 0,
             });

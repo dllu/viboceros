@@ -53,7 +53,7 @@ impl Viewport {
         rect: Rect,
         document: &Document,
         input: TangentPreview<'_>,
-        pointer: Option<Pos2>,
+        contact: Option<&CurveContact>,
         cursor: Option<Point3>,
     ) {
         let getter = input.contacts;
@@ -79,33 +79,8 @@ impl Viewport {
             let circle = if getter.wants_point() {
                 cursor.and_then(|p| getter.preview_point(p))
             } else if getter.wants_curve() {
-                pointer
-                    .and_then(|pointer| {
-                        let reference = self
-                            .pick_edges(pointer, rect, document)
-                            .first()
-                            .map(|p| (p.object, Some(p.edge)))
-                            .or_else(|| {
-                                self.pick_object_candidates_matching_preview_excluding(
-                                    pointer,
-                                    rect,
-                                    document,
-                                    ObjectSelectionFilter::Curves,
-                                    None,
-                                    None,
-                                )
-                                .first()
-                                .map(|id| (*id, None))
-                            })?;
-                        let geometry = document.object(reference.0)?.geometry();
-                        let point = self.curve_pick_point(
-                            geometry,
-                            reference.1,
-                            pointer,
-                            document.tolerance(),
-                        )?;
-                        getter.preview_curve(document, reference.0, reference.1, point)
-                    })
+                contact
+                    .and_then(|hit| getter.preview_curve(document, hit.object, hit.edge, hit.point))
                     .or_else(|| getter.preview_current())
             } else {
                 getter.preview_current()

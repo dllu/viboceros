@@ -203,9 +203,8 @@ impl VibocerosApp {
         {
             return true;
         }
-        if let Some((id, edge, point)) = output.curve_line_click.take() {
-            self.pick_curve_line_at(id, edge, point);
-            self.line_accepted_point = None;
+        if let Some(contacts) = output.curve_line_click.take() {
+            self.choose_curve_contact(contacts, output.selection_pointer);
             return true;
         }
         if let Some(id) = output.object_double_click.take()
@@ -513,6 +512,7 @@ impl VibocerosApp {
             self.select_cloud_points(&selection.indices, selection.mode);
         } else if let Some(choice) = output.selection_choice {
             self.selection_menu = Some(SelectionMenu {
+                contacts: Vec::new(),
                 choice,
                 highlighted: 0,
             });

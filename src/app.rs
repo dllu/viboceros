@@ -61,6 +61,7 @@ struct LassoSelectionState {
 #[derive(Clone, Debug)]
 struct SelectionMenu {
     choice: SelectionChoice,
+    contacts: Vec<crate::viewport::CurveContact>,
     highlighted: usize,
 }
 

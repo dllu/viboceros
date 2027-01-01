@@ -564,23 +564,23 @@ impl Viewport {
         filter: ObjectSelectionFilter,
         preview: Option<ObjectSelectionFilter>,
     ) -> Vec<ObjectId> {
-        self.pick_object_candidates_matching_preview_excluding(
-            pointer, rect, document, filter, preview, None,
+        self.pick_object_candidates_where(
+            pointer, rect, document, filter, preview, |_| true,
         )
     }
 
-    pub(super) fn pick_object_candidates_matching_preview_excluding(
+    pub(super) fn pick_object_candidates_where(
         &self,
         pointer: Pos2,
         rect: Rect,
         document: &Document,
         filter: ObjectSelectionFilter,
         preview: Option<ObjectSelectionFilter>,
-        excluded: Option<ObjectId>,
+        allowed: impl Fn(ObjectId) -> bool,
     ) -> Vec<ObjectId> {
         let mut hits = Vec::new();
         for object in document.objects() {
-            if Some(object.id()) == excluded
+            if !allowed(object.id())
                 || !filter.accepts_object(object)
                 || !selection_candidate(document, object, preview)
             {
@@ -1517,13 +1517,13 @@ mod tests {
             );
             assert!(original.contains(&outer));
             assert_eq!(
-                view.pick_object_candidates_matching_preview_excluding(
+                view.pick_object_candidates_where(
                     pointer,
                     rect,
                     &document,
                     ObjectSelectionFilter::Surfaces,
                     None,
-                    Some(outer)
+                    |id| id != outer
                 ),
                 vec![inner]
             );

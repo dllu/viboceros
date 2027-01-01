@@ -34,6 +34,7 @@ mod leader_arrow;
 mod model_text;
 mod clipping;
 mod curve_line;
+pub(crate) use curve_line::CurveContact;
 mod curve_offset;
 pub(crate) use curve_offset::OffsetDraft;
 pub(crate) mod curvature;
@@ -426,6 +427,8 @@ pub struct ViewportInput<'a> {
     pub point_constraint: Option<viboceros_drafting::PointConstraintState>,
     pub translation_constraint: Option<viboceros_command::translation::DestinationConstraint>,
     pub line_input: Option<viboceros_command::line::Input>,
+    pub(crate) contact_pick: bool,
+    pub(crate) contact_preview: Option<&'a CurveContact>,
     pub curve_line_input: Option<&'a viboceros_command::line::curve_input::Input>,
     pub arc_blend: Option<&'a viboceros_command::arc_blend::Input>,
     pub blend_curve: Option<&'a viboceros_command::blend_curve::Input>,
@@ -586,6 +589,14 @@ fn selection_candidate(
     }
 }
 
+impl ViewportInput<'_> {
+    fn allows_object(&self, id: ObjectId) -> bool {
+        self.selection_excluded_object != Some(id)
+            && self.selection_allowed_objects.is_none_or(|ids| ids.contains(&id))
+            && self.alignment_curve_pick.is_none_or(|sources| !sources.includes_owner(id))
+    }
+}
+
 impl Default for ViewportInput<'_> {
     fn default() -> Self {
         Self {
@@ -624,6 +635,8 @@ impl Default for ViewportInput<'_> {
             point_constraint: None,
             translation_constraint: None,
             line_input: None,
+            contact_pick: false,
+            contact_preview: None,
             curve_line_input: None,
             arc_blend: None,
             blend_curve: None,
@@ -761,7 +774,7 @@ pub struct ViewportOutput {
     pub blend_curve_angle_point: Option<Point3>,
     pub blend_curve_hover: Option<Real>,
     pub blend_curve_parameter: Option<Real>,
-    pub curve_line_click: Option<(ObjectId, Option<usize>, Point3)>,
+    pub(crate) curve_line_click: Option<Vec<CurveContact>>,
     pub curve_connect_hover: Option<(ObjectId, Point3)>,
     pub(crate) curve_seam_event: Option<curve_seam::Event>,
     pub(crate) surface_seam_contact: Option<surface_seam::Contact>,
@@ -1779,7 +1792,14 @@ impl Viewport {
         if input.edge_curve.is_none() {
             self.edge_snap_cache.borrow_mut().take();
         }
-        let selecting = !input.zoom_window
+        // A contact needs both the original component and a location on it.
+        // Keep click, hover and ambiguity resolution on the same hit list.
+        let contact_pick = !input.zoom_window
+            && input.zoom_target.is_none()
+            && !component_input
+            && (input.contact_pick || input.curve_line_input.is_some_and(|line| line.accepts_curve()));
+        let selecting = !contact_pick
+            && !input.zoom_window
             && input.insert_edges.is_none()
             && input.zoom_target.is_none()
             && input.circular_selection.is_none()
@@ -2013,11 +2033,7 @@ impl Viewport {
                             input.selection_preview,
                         )
                         .into_iter()
-                        .filter(|id| {
-                            input
-                                .selection_allowed_objects
-                                .is_none_or(|ids| ids.contains(id))
-                        })
+                        .filter(|id| input.allows_object(*id))
                         .collect(),
                     mode: selection_mode(modifiers),
                     crossing,
@@ -2063,11 +2079,7 @@ impl Viewport {
                             input.selection_preview,
                         )
                         .into_iter()
-                        .filter(|id| {
-                            input
-                                .selection_allowed_objects
-                                .is_none_or(|ids| ids.contains(id))
-                        })
+                        .filter(|id| input.allows_object(*id))
                         .collect(),
                     mode: selection_mode(modifiers),
                     crossing: mode.crossing(false),
@@ -2492,24 +2504,14 @@ impl Viewport {
             Some(response.interact_pointer_pos().map(|pointer| {
                 (
                     pointer,
-                    self.pick_object_candidates_matching_preview_excluding(
+                    self.pick_object_candidates_where(
                         pointer,
                         rect,
                         document,
                         object_filter,
                         input.selection_preview,
-                        input.selection_excluded_object,
-                    )
-                    .into_iter()
-                    .filter(|id| {
-                        input
-                            .selection_allowed_objects
-                            .is_none_or(|ids| ids.contains(id))
-                            && input
-                                .alignment_curve_pick
-                                .is_none_or(|sources| !sources.includes_owner(*id))
-                    })
-                    .collect::<Vec<_>>(),
+                        |id| input.allows_object(id),
+                    ),
                 )
             }))
         } else {
@@ -3009,11 +3011,22 @@ impl Viewport {
                     && input.polyline_input.is_none(),
             );
         }
-        let perpendicular_hit = input.curve_line_input.and_then(|getter| {
-            response
-                .hover_pos()
-                .and_then(|p| self.curve_line_hit(p, rect, document, getter))
-        });
+        let contact_click = contact_pick && response.clicked_by(PointerButton::Primary);
+        let contacts = if contact_pick && (contact_click || input.contact_preview.is_none()) {
+            let pointer = if contact_click {
+                response.interact_pointer_pos()
+            } else {
+                response.hover_pos()
+            };
+            pointer.map(|pointer| self.curve_contacts(pointer, rect, document, contact_click))
+                .unwrap_or_default()
+        } else {
+            Vec::new()
+        };
+        let contact = input.contact_preview.or_else(|| contacts.first());
+        if let Some(hit) = contact {
+            self.paint_draft_points(&painter, rect, &[hit.point]);
+        }
         if let Some(getter) = input.curve_line_input {
             self.paint_curve_line(
                 &painter,
@@ -3021,7 +3034,7 @@ impl Viewport {
                 document,
                 getter,
                 drafting_cursor.map(|c| c.point),
-                perpendicular_hit,
+                contact,
             );
         }
         if let Some(getter) = input.line_input {
@@ -3196,7 +3209,7 @@ impl Viewport {
                 rect,
                 document,
                 tangent,
-                response.hover_pos(),
+                contact,
                 drafting_cursor.map(|c| c.point),
             );
         }
@@ -3759,6 +3772,7 @@ impl Viewport {
         let blend_curve_selection =
             self.blend_curve_selection(ui, &response, rect, input.blend_curve);
         let edge_click = (input.edge_pick
+            && !contact_pick
             && input.mesh_boundary_edges.is_none()
             && component_mode.is_none()
             && !input.zoom_window
@@ -3933,17 +3947,17 @@ impl Viewport {
             alignment_curve_hover: input
                 .alignment_curve_pick
                 .filter(|_| selecting && !modifiers.any())
-                .and_then(|sources| {
-                    self.pick_object_candidates_matching_preview_excluding(
+                .and_then(|_| {
+                    self.pick_object_candidates_where(
                         response.hover_pos()?,
                         rect,
                         document,
                         ObjectSelectionFilter::Curves,
                         None,
-                        None,
+                        |id| input.allows_object(id),
                     )
                     .into_iter()
-                    .find(|id| !sources.includes_owner(*id))
+                    .next()
                 }),
             curve_seam_event,
             surface_seam_contact,
@@ -3951,13 +3965,13 @@ impl Viewport {
                 .then(|| {
                     let pointer = response.hover_pos()?;
                     let id = self
-                        .pick_object_candidates_matching_preview_excluding(
+                        .pick_object_candidates_where(
                             pointer,
                             rect,
                             document,
                             ObjectSelectionFilter::Curves,
                             None,
-                            input.selection_excluded_object,
+                            |id| input.allows_object(id),
                         )
                         .into_iter()
                         .next()?;
@@ -4015,10 +4029,8 @@ impl Viewport {
                 .filter(|i| i.active_handle().is_some() || !i.ready())
                 .and_then(|_| response.hovered().then_some(edge_cursor).flatten())
                 .map(|c| c.parameter),
-            curve_line_click: response
-                .clicked_by(PointerButton::Primary)
-                .then_some(perpendicular_hit)
-                .flatten(),
+            curve_line_click: (contact_click && (!contacts.is_empty() || !drafting.active))
+                .then_some(contacts),
             selection_pointer: response
                 .clicked_by(PointerButton::Primary)
                 .then(|| response.interact_pointer_pos())

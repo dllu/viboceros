@@ -271,7 +271,9 @@ impl VibocerosApp {
                 .as_ref()
                 .and_then(|p| p.preview_id()),
         );
-        if let Some(id) = self
+        let contact_preview = self.selection_menu.as_ref().and_then(SelectionMenu::contact).cloned();
+        if contact_preview.as_ref().is_none_or(|hit| hit.edge.is_none())
+            && let Some(id) = self
             .selection_menu
             .as_ref()
             .and_then(|menu| menu.choice.object_ids.get(menu.highlighted))
@@ -677,6 +679,9 @@ impl VibocerosApp {
             .edge_prompt
             .as_ref()
             .map_or_else(Vec::new, edge_commands::EdgePrompt::highlights);
+        if let Some(hit) = &contact_preview && let Some(edge) = hit.edge {
+            edge_highlights.push(crate::viewport::EdgePick { object: hit.object, edge });
+        }
         edge_highlights.extend(self.pipe_edge_highlights());
         if let Some(prompt) = &self.loft_prompt {
             edge_highlights.extend(prompt.edge_highlights());
@@ -1385,6 +1390,10 @@ impl VibocerosApp {
             .as_ref()
             .filter(|_| model_input_active)
             .and_then(surface_point_grid::Session::preview);
+        let contact_pick = curve_or_edge_pick
+            && (self.picking_line_curve()
+                || self.picking_arc_extension_curve()
+                || self.picking_tangent_curve());
         let selecting_perpendicular = model_input_active
             && (self.picking_curve_line()
                 || (self.picking_arc_blend() || self.picking_blend_curve()));
@@ -1578,10 +1587,13 @@ impl VibocerosApp {
                             point_filter,
                             point_constraint,
                             translation_constraint,
+                            contact_pick,
+                            contact_preview: contact_preview.as_ref(),
                             curve_line_input: self
                                 .curve_line
                                 .as_ref()
-                                .filter(|_| model_input_active && self.plane_prompt.is_none())
+                                .filter(|s| model_input_active && self.plane_prompt.is_none()
+                                    && self.nested_measurement.is_none() && s.binding.is_none())
                                 .map(|s| &s.input),
                             line_input: self
                                 .line_input

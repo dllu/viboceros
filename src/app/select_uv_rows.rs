@@ -211,6 +211,7 @@ impl VibocerosApp {
                     self.pick_select_uv_object(ids.into_iter().next());
                 } else if ids.len() > 1 {
                     self.selection_menu = Some(SelectionMenu {
+                        contacts: Vec::new(),
                         choice: SelectionChoice {
                             mode: SelectionMode::Replace,
                             viewport: self.active_viewport,

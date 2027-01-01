@@ -115,7 +115,10 @@ pub(super) fn mouse_preview(mode: &str) {
         assert!(!app.viewport_drafting_input(false, false).active);
         let p = app.viewports[0].project(point(5., 0., 0.), rect).unwrap();
         let output = click(&mut app, &context, p);
-        assert_eq!(output.selection_click.unwrap().object_id, Some(id));
+        let contacts = output.curve_line_click.as_deref().unwrap();
+        assert_eq!(contacts.len(), 1);
+        assert_eq!(contacts[0].object, id);
+        assert_eq!(contacts[0].edge, None);
         app.handle_viewport_action(output);
         assert!(app.curve_line.as_ref().unwrap().input.endpoint());
         assert!(app.document.is_selected(sentinel));
