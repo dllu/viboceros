@@ -134,6 +134,16 @@ class PythonApiTests(unittest.TestCase):
         self.assertAlmostEqual(lower[0], 1.25)
         self.assertAlmostEqual(upper[1], 1.25 * 3 ** 0.5)
 
+    def test_command_first_extrusion_ignores_a_coincident_point_and_keeps_the_base(self):
+        model = self.model
+        line, _ = model.run("Line -4,0,0 4,0,0", "Point 0,0,0").added
+        picked = model.run("ExtrudeCrv", PickPoint((0, 0, 0), view="Top"), select=[])
+        self.assertEqual(picked.selected, (line,))
+        result = model.run(ENTER, (0, 0, 0), Key("B"), (0, 0, 3))
+        self.assertFalse(result.pending)
+        surface, = result.added
+        self.assertEqual(model.object(surface).bounds, ((-4, 0, -3), (4, 0, 3)))
+
     def test_shift_pick_at_a_crossing_keeps_the_previous_selection(self):
         model = self.model
         _, vertical, other = model.run(

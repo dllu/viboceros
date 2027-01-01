@@ -32,9 +32,11 @@ as command input. Use `run()` to give exact command syntax or answer getters.
 run the application's `ReadCommandFile` command.
 
 After `cargo build`, run `python3 -m tools.check_command_ui` from the checkout
-to check initial prompts, Escape and the visible option buttons against their
-keyboard shortcuts. The check also runs common transforms, offsets and extrusions
-with geometry preselected. Append command names such as `Line Circle` to limit the check.
+to audit the command catalog. The audit runs commands that require arguments
+with sample inputs in temporary directories. It checks prompts, Escape, typed
+options, buttons and shortcuts, including the **More** menu. Additional cases
+exercise picking, preselection and nested options. Append command names such
+as `Line Circle` to limit the check.
 
 `fillet_edges(radius, *edges, corner="Automatic")` takes current B-rep edge
 components. Pass `corner="Ball"` to require spherical corners.
